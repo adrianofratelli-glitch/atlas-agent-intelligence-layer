@@ -49,7 +49,7 @@ logger = logging.getLogger("poc.agent")
 
 DEFAULT_USER_KEY = "cliente-demo"
 
-AGENT_MODEL = "claude-sonnet-4-5"  # default/fallback if model_config is unreadable
+AGENT_MODEL = "claude-sonnet-5-5"  # default if model_config is unreadable
 MAX_ITERS = 6  # safety cap on tool-use rounds
 MAX_SESSION_TURNS = 200   # $slice no $push: turns[] nunca cresce sem limite
 HISTORY_TURNS = 6         # janela recente hidratada no contexto do loop (3 trocas)
@@ -71,7 +71,7 @@ MAX_TRACE_RESULT_CHARS = 1_200
 CHARS_PER_TOKEN_ESTIMATE = 4
 
 # Um único client HTTP para todos os turnos (pool de conexões reutilizado)
-from gateway import GatewayClient, metered_turn
+from gateway import GatewayClient, IncompleteModelResponse, metered_turn
 
 anthropic_client = GatewayClient(role="support_agent")
 
@@ -122,11 +122,17 @@ async def _create_with_retry(client, *, model: str, fallback_model: str | None =
                 continue
             break
         except APIError as exc:
+            if isinstance(exc, APIStatusError) and exc.status_code == 404:
+                last_exc = exc
+                break  # unavailable model: go directly to the configured fallback
             if not _transient(exc):
                 raise
             last_exc = exc
             if attempt < LLM_RETRIES:
                 await asyncio.sleep(LLM_BACKOFF_SECONDS * (2 ** attempt))
+        except IncompleteModelResponse as exc:
+            last_exc = exc
+            break
     if fallback_model and fallback_model != model:
         try:
             return await client.messages.create(model=fallback_model, **({"_fallback": True} if isinstance(client, GatewayClient) else {}), **kwargs)
@@ -1356,7 +1362,7 @@ async def run_loop_guarded(make_coro, *, emit, metrics) -> str:
     except Exception as exc:  # noqa: BLE001
         if not resilience.graceful_degradation():
             raise
-        logger.warning("loop do agente degradado: %s", exc, exc_info=True)
+        logger.warning("loop do agente degradado: %s", type(exc).__name__)
         emit("loop", "message", actor="agent",
              text=f"Falha no loop do agente ({type(exc).__name__}) — turno degradado.")
         metrics["degraded"] = True

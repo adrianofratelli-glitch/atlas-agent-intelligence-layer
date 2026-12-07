@@ -1,5 +1,6 @@
 # Intelligence layer in MongoDB
 
+
 Mapa do código: [docs/MAPA_DO_CODIGO.md](docs/MAPA_DO_CODIGO.md)
 
 Most AI applications keep their "intelligence" everywhere except the database: prompts hard-coded in the repository, the model name in an environment variable, a separate vector store, a cache in another service, and agent memory nowhere at all. Every adjustment becomes a deploy.
@@ -98,6 +99,16 @@ Each step is a real MongoDB operation, visible in the trace and in the in-app in
 | `customer_sensitive_profile` | POC_test only | Queryable Encryption demo (standalone script) |
 
 ## Run it
+
+**Provider fallback.** The default pair is Claude Sonnet 5.5 → GPT 6.2 Sol, both through the configured gateway. GPT Sol uses the Responses API, derived from `GROVE_CHAT_COMPLETIONS_URL`; function calls and results keep their IDs when the provider changes. Model-not-found (404) switches immediately; transient failures retry before fallback. Invalid requests and credentials (400/401/403) fail closed. Partial responses never execute tools. Responses use `store: false`; token usage is counted and unknown tariffs remain unknown.
+
+Change only the model configuration, without resetting data:
+
+```bash
+# from the backend directory; omit --apply for a dry run
+ALLOW_DEMO_DB_WRITE=1 .venv/bin/python scripts/configure_model_fallback.py --apply
+```
+
 
 Prerequisites: Python 3.14, Node 20+, [`uv`](https://docs.astral.sh/uv/), an Atlas cluster with Vector Search (`voyage-4` autoEmbed), and access to an Anthropic-compatible LLM gateway (`GROVE_*` in `.env`). There is no direct-provider fallback: without the gateway the LLM paths are disabled.
 

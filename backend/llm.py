@@ -13,7 +13,7 @@ from anthropic import APIError, AsyncAnthropic
 import observability
 from db import DB_BRAIN, MAX_TIME_MS, SafeQueryError, ai_brain, safe_query
 
-from gateway import GatewayClient, metered_turn
+from gateway import GatewayClient, IncompleteModelResponse, metered_turn
 
 client = GatewayClient(role="model_swap")
 
@@ -95,7 +95,9 @@ async def call_with_fallback(system: str, messages: list[dict],
         result = await call_model(cfg["primary"], system, messages)
         result["route"] = "primary"
         return result
-    except APIError:
+    except (APIError, IncompleteModelResponse) as exc:
+        if getattr(exc, 'status_code', None) in (400, 401, 403):
+            raise
         result = await call_model(cfg["fallback"], system, messages, fallback=True)
         result["route"] = "fallback"
         return result

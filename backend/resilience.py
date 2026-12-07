@@ -168,10 +168,9 @@ async def call_tool(name: str, coro, **attributes):
 
 
 DEGRADED_TURN_REPLY = (
-    "Não consegui concluir esta consulta agora — a camada de dados demorou além do limite "
-    "ou respondeu com erro, e eu preferi interromper a ficar tentando indefinidamente. "
-    "Nada foi alterado no seu pedido. Pode tentar de novo em instantes ou pedir para falar "
-    "com um atendente."
+    "Não consegui concluir esta consulta agora. Uma etapa do atendimento ficou indisponível "
+    "e a operação foi interrompida. Confira o status do pedido antes de tentar novamente "
+    "ou peça para falar com um atendente."
 )
 
 

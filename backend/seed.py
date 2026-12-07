@@ -121,13 +121,13 @@ MODEL_CONFIG = {
     "active": True,
     "primary": {
         "provider": "anthropic",
-        "model": "claude-sonnet-4-5",
+        "model": "claude-sonnet-5-5",
         "temperature": 0.3,
         "max_tokens": 1024,
     },
     "fallback": {
-        "provider": "anthropic",
-        "model": "claude-sonnet-5-5",
+        "provider": "openai",
+        "model": "gpt-6.2-sol",
         "temperature": 0.3,
         "max_tokens": 1024,
     },

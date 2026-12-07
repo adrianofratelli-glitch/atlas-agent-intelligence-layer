@@ -1,5 +1,9 @@
 # Mapa do código — atlas-agent-intelligence-layer
 
+## Fallback de provedor
+
+`backend/openai_protocol.py` converte o histórico de tools para Chat Completions/Responses e normaliza a resposta. O par padrão é Claude Sonnet 5.5 → GPT 6.2 Sol. `backend/scripts/configure_model_fallback.py` altera somente os modelos ativos; sem `--apply`, apenas mostra o plano. `backend/tests/test_live_provider_fallback.py` valida turnos reais em `*_test`, com falhas injetadas apenas no cliente Claude.
+
 > Também conhecida como: **Single Agent** (pasta antiga `singleagent`). Portas: frontend 5183 / backend 8010.
 > Em uma frase: mostra o MongoDB Atlas como camada de dados **e** de orquestração de um agente de suporte, com prompt, modelo, cache semântico, memória e guardrails guardados como documentos.
 

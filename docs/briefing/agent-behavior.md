@@ -1,5 +1,9 @@
 # Comportamento do agente — orquestração, checkpoint e memória
 
+## Continuidade entre provedores
+
+Claude Sonnet 5.5 é o primário; GPT 6.2 Sol é o fallback. Ambos usam o gateway configurado. Sol usa Responses, com `store=false`, histórico completo e correlação entre chamada e resultado da ferramenta. O executor mantém allowlists, isolamento, máscara de PII e aprovação humana. 404 pula direto para o fallback; rede/429/5xx têm retry; 400/401/403 falham fechado. Resposta incompleta não libera tools. A configuração ativa é alterada por `backend/scripts/configure_model_fallback.py`, com dry-run padrão e `--apply` protegido pela guarda de banco.
+
 > Este é o arquivo que responde "como o agente tá fazendo checkpoint/memória" na hora, sem precisar reler `agent.py` inteiro. Extraído do código real em `backend/agent.py`, `backend/memory.py`, `backend/graph.py`, `backend/main.py` (2026-09-19).
 
 ## Orquestração: StateGraph do LangGraph (desde 2026-09-29)
@@ -99,7 +103,7 @@ Controles de segurança do loop:
 - `MAX_ITERS = 6` — teto de rounds de tool-use.
 - `AGENT_MAX_TURN_TOKENS` (env var, default implícito no código) — teto de custo, checado a cada rodada.
 - `AGENT_TURN_TIMEOUT_SECONDS` (default 120s, env var) — deadline do turno inteiro (loop + tools).
-- `LLM_RETRIES = 2` com backoff exponencial (1s, 2s) no MESMO modelo antes de cair pro `fallback_model` do `ai_brain.model_config` (`_create_with_retry`, agent.py:79-111) — só pra erro transitório (rede, 429, 5xx); erro 4xx não-transitório propaga na hora.
+- `LLM_RETRIES = 2` com backoff exponencial (1s, 2s) no MESMO modelo antes de cair pro `fallback_model` do `ai_brain.model_config` (`_create_with_retry`, agent.py:79-111) — para rede/429/5xx; 404 e resposta incompleta vão direto ao fallback; 400/401/403 propagam sem trocar modelo.
 
 ### Prompt caching: dois blocos de system, não um
 

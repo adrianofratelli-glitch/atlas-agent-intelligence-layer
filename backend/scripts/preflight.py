@@ -277,13 +277,29 @@ async def check_llm() -> Check:
     """Uma chamada mínima: prova chave, rota do gateway e o modelo do model_config."""
     check = Check("LLM pelo gateway")
     try:
-        from llm import call_with_fallback
-
+        import agent
+        from llm import get_active_config
+        cfg = await get_active_config()
         started = time.perf_counter()
-        result = await call_with_fallback("Responda apenas: ok",
-                                          [{"role": "user", "content": "ok?"}])
+        errors = []
+        for role in ('primary', 'fallback'):
+            model = cfg[role]['model']
+            try:
+                response = await agent.anthropic_client.messages.create(
+                    model=model, max_tokens=512, system="Teste de ferramenta sem executar ações.",
+                    messages=[{"role": "user", "content": "Use preflight_ping para conferir o caminho."}],
+                    tools=[{"name": "preflight_ping", "description": "Sonda sem efeito",
+                            "input_schema": {"type": "object", "properties": {},
+                                             "additionalProperties": False}}],
+                    **({"tool_choice": {"type": "tool", "name": "preflight_ping"}}
+                       if not model.startswith('claude-') else {}))
+                if not any(b.type == 'tool_use' and b.name == 'preflight_ping' for b in response.content):
+                    errors.append(f'{role} {model}: não chamou a ferramenta de sonda')
+            except Exception as exc:
+                errors.append(f'{role} {model}: {type(exc).__name__}')
         check.ms = (time.perf_counter() - started) * 1000
-        return check.ok(f'{result["model"]} respondeu ({result["route"]})')
+        return check.fail('; '.join(errors)) if errors else check.ok(
+            f"primário {cfg['primary']['model']} e fallback {cfg['fallback']['model']}: tool calling OK")
     except Exception as exc:  # noqa: BLE001
         return check.fail(f"{type(exc).__name__}: {str(exc)[:120]}")
 

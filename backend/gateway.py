@@ -11,6 +11,11 @@ from urllib.parse import urlparse
 import httpx
 from anthropic import AsyncAnthropic, APIConnectionError, APIStatusError
 from anthropic.types import Message
+from openai_protocol import endpoint_for_model, request_body, normalize_response, anthropic_message
+
+
+class IncompleteModelResponse(RuntimeError):
+    pass
 
 _calls = contextvars.ContextVar('llm_calls', default=None)
 # USD por 1M tokens (input+output+cache): média OBSERVADA na Grove, tela
@@ -96,7 +101,7 @@ async def openai_request(body):
     url = os.getenv('GROVE_CHAT_COMPLETIONS_URL')
     if not url:
         raise ValueError('GROVE_CHAT_COMPLETIONS_URL is required for Grove OpenAI-compatible models')
-    url = checked_url(url)
+    url = endpoint_for_model(checked_url(url), body['model'])
     key = os.getenv('GROVE_API_KEY', '')
     if not key:
         raise ValueError('GROVE_API_KEY is required for Grove OpenAI models')
@@ -104,18 +109,16 @@ async def openai_request(body):
         # Regra do gateway Grove atual: Bearer E a chave real em x-api-key (placeholder = 401).
         response = await client.post(url, headers={'Authorization': f'Bearer {key}', 'x-api-key': key}, json=body)
         response.raise_for_status()
-        return response.json()
+        return normalize_response(response.json())
 
 
 def openai_models():
     return json.loads(os.getenv('GROVE_OPENAI_MODELS', '["gpt-4o-mini","gpt-4.1","gpt-5.1","gpt-5.5","gpt-5.6-luna"]'))
 
 
-# Modelos validados no gateway novo (Grove), sondados com a
-# chave real em 2026-10-01. Fora de propósito: gpt-5.5/gpt-5.6-*/gpt-6-* (só
-# respondem pela Responses API, não por chat/completions) e gpt-5/gpt-5-mini
-# (gastam o orçamento de tokens em raciocínio e voltam incompletos).
-CATALOG = ['claude-sonnet-4-5', 'claude-sonnet-5-5', 'claude-opus-4-5',
+# GPT Sol uses Responses, validated with tools in 2026-12. Older OpenAI-compatible
+# models retain Chat Completions; Claude uses Messages. Prices remain explicit.
+CATALOG = ['claude-sonnet-5-5', 'gpt-6.2-sol', 'claude-opus-4-5',
            'gpt-4o-mini', 'gpt-4.1', 'gpt-5.4-mini', 'gpt-5.4', 'grok-4.3', 'deepseek-v3.2']
 
 
@@ -253,6 +256,8 @@ class GatewayClient:
         fallback = kwargs.pop('_fallback', False)
         record, started, usage = new_record(model, self.role, fallback), time.perf_counter(), None
         is_openai = not is_claude(model)
+        record['protocol'] = ('responses' if model.startswith(('gpt-5.5', 'gpt-5.6-', 'gpt-6'))
+                              else 'openai') if is_openai else 'anthropic'
         try:
             if not is_openai:
                 if self.native is None:
@@ -274,30 +279,14 @@ class GatewayClient:
                     response = await self.native.messages.create(model=model, **kwargs)
                 usage = response.usage
             else:
-                body = {'model': model, 'messages': convert_messages(kwargs.get('system'), kwargs['messages']),
-                        'max_completion_tokens': kwargs.get('max_tokens', 1024)}
-                if kwargs.get('tools'):
-                    body['tools'] = [{'type': 'function', 'function': {'name': t['name'],
-                        'description': t.get('description', ''), 'parameters': t['input_schema']}} for t in kwargs['tools']]
+                body = request_body(model, kwargs)
                 data = await openai_request(body)
-                choice = data['choices'][0]
                 usage = data.get('usage')
-                content = []
-                message = choice['message']
-                if message.get('content'):
-                    content.append({'type': 'text', 'text': message['content']})
-                for call in message.get('tool_calls') or []:
-                    content.append({'type': 'tool_use', 'id': call['id'], 'name': call['function']['name'],
-                                    'input': json.loads(call['function']['arguments'])})
-                u = usage or {}
-                cached = (u.get('prompt_tokens_details') or {}).get('cached_tokens', 0) or 0
-                response = Message(id=data.get('id', 'grove'), type='message', role='assistant', model=model,
-                    content=content, stop_reason={'stop':'end_turn', 'tool_calls':'tool_use'}.get(choice.get('finish_reason'), 'max_tokens'),
-                    usage={'input_tokens': max(0, u.get('prompt_tokens', 0) - cached),
-                           'output_tokens': u.get('completion_tokens', 0), 'cache_read_input_tokens': cached})
+                response = anthropic_message({**data, 'model': model})
             record['status'] = 'ok' if response.stop_reason in {'end_turn', 'tool_use'} else 'incomplete'
-            if record['status'] == 'incomplete':
-                raise RuntimeError('Incomplete model response; tool execution withheld')
+            if record['status'] == 'incomplete' or not response.content:
+                record['status'] = 'incomplete'
+                raise IncompleteModelResponse('Incomplete model response; tool execution withheld')
             return response
         except httpx.HTTPStatusError as exc:
             raise APIStatusError('Grove request failed', response=exc.response, body=None) from None

@@ -1,5 +1,9 @@
 # Arquitetura — singleagent (Intelligence Layer PoV)
 
+## Continuidade entre provedores
+
+Claude Sonnet 5.5 é o primário; GPT 6.2 Sol é o fallback. Ambos usam o gateway configurado. Sol usa Responses, com `store=false`, histórico completo e correlação entre chamada e resultado da ferramenta. O executor mantém allowlists, isolamento, máscara de PII e aprovação humana. 404 pula direto para o fallback; rede/429/5xx têm retry; 400/401/403 falham fechado. Resposta incompleta não libera tools. A configuração ativa é alterada por `backend/scripts/configure_model_fallback.py`, com dry-run padrão e `--apply` protegido pela guarda de banco.
+
 > Números de linha podem ficar defasados após mudanças: a fonte atualizada é [MAPA_DO_CODIGO.md](../MAPA_DO_CODIGO.md).
 
 > Este briefing existe pra responder rápido "onde está X" quando o gestor pergunta. Se você quer a tese completa e o roteiro de apresentação, releia o `README.md` — ele tem mais autoridade e é mantido atualizado. Aqui vai o mapa técnico: stack, componentes, fluxo de dados por turno, e pra onde ir quando algo quebra.
@@ -21,7 +25,7 @@ A aba 3 é o core do produto e o assunto deste documento (e de `agent-behavior.m
 ## Stack
 
 - **Backend**: Python 3.12+, FastAPI (`backend/main.py`), driver `pymongo` Async (`AsyncMongoClient`, não Motor — deprecado). Dois databases no mesmo cluster Atlas: `ai_brain` (config viva, só humano escreve) e `POC` (dados de demo + telemetria).
-- **LLM**: Anthropic (Claude Sonnet 4.5 default, fallback configurável), acessado via um gateway HTTP interno (`backend/gateway.py`, `GatewayClient`) — não direto ao SDK.
+- **LLM**: Anthropic (Claude Sonnet 5.5 primário, GPT 6.2 Sol fallback), acessado via um gateway HTTP interno (`backend/gateway.py`, `GatewayClient`) — não direto ao SDK.
 - **Ferramentas do agente**: MongoDB MCP Server (`npx mongodb-mcp-server@2.1.0`, pinado — ver `backend/agent.py:mcp_server_params`), o mesmo protocolo que uma IDE usaria, rodando via stdio.
 - **Observability**: Langfuse self-host, fail-open (`backend/langfuse_tracing.py`) — a infra interna do Langfuse não é exposta em material de cliente (ver `../observability/README.md`).
 - **Frontend**: React 18 + Vite + LeafyGreen (design system MongoDB), JavaScript puro (sem TS), sem router/estado externo. `fetch` cru embrulhado em `api.js`.

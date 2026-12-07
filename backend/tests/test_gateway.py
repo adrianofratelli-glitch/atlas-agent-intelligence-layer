@@ -45,7 +45,7 @@ class GatewayTests(unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(ValueError): gw.rates()
 
     def test_observed_rates_price_every_catalog_model_and_sonnet_4_5_is_cheaper(self):
-        self.assertTrue(all(m['priced'] for m in gw.model_catalog()))
+        self.assertTrue(all(m['priced'] for m in gw.model_catalog() if m['model'] != 'gpt-6.2-sol'))
         usage={'input_tokens':1000,'output_tokens':200}
         cost={}
         for m in ('claude-sonnet-5-5','claude-sonnet-4-5'):

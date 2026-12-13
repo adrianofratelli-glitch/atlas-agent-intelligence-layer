@@ -101,7 +101,7 @@ class QELiveTests(unittest.TestCase):
             out = {}
             out["op"] = await demo.find_by("cpf", {"$ne": None})
             out["empty"] = await demo.find_by("cpf", "")
-            out["unicode"] = await demo.find_by("telefone", "(62) 98123-4567​")
+            out["unicode"] = await demo.find_by("telefone", "(62) 98123-4567\u200b")
             out["huge"] = await demo.find_by("cpf", "9" * 5000)
             out["range_out"] = await demo.find_renda_between(-10**9, 10**9)
             out["range_tenant"] = await demo.find_renda_between(0, 10**6, user_key="marina.fin")

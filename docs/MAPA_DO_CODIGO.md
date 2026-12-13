@@ -71,9 +71,8 @@ Todas as chamadas passam por `frontend/src/api.js` (objeto `api`, linha 79). A i
 | Tela / ação | Componente | Chamada HTTP | Handler | Função de negócio | MongoDB |
 |---|---|---|---|---|---|
 | Abrir o app (status) | `App.jsx:34` (useEffect) | `GET /api/health` | `main.py:530` `health` | contagem por coleção | `count_documents` em várias coleções (`main.py:538-540`) |
-| Aba 1: carregar documento | `FlexibleSchema.jsx:176` | `GET /api/templates/{id}` | `main.py:569` `get_template` | leitura direta | `ai_brain.prompt_templates` `find_one` (`main.py:571`) |
-| Aba 1: "Adicionar variante" / "Remover" | `FlexibleSchema.jsx:190` `toggleVariant` | `POST /api/templates/{id}/variant` / `DELETE /api/templates/{id}/variant/{model}` | `main.py:583` `add_variant`, `main.py:606` `remove_variant` | `$set`/`$unset` ao vivo | `ai_brain.prompt_templates` `update_one` (`main.py:593`, `main.py:613`) |
-| Aba 1: corrida (SQL x Mongo) | `FlexibleSchema.jsx:95` `FlowRace` | nenhuma | nenhum (animação no navegador) | nenhuma | nenhum |
+| Aba 1: carregar documento | `FlexibleSchema.jsx:18` | `GET /api/templates/{id}` | `main.py:569` `get_template` | leitura direta | `ai_brain.prompt_templates` `find_one` (`main.py:571`) |
+| Aba 1: "Adicionar variante" / "Remover" | `FlexibleSchema.jsx:32` `toggleVariant` | `POST /api/templates/{id}/variant` / `DELETE /api/templates/{id}/variant/{model}` | `main.py:583` `add_variant`, `main.py:606` `remove_variant` | `$set`/`$unset` ao vivo | `ai_brain.prompt_templates` `update_one` (`main.py:593`, `main.py:613`) |
 | Aba 2: escolher modelo | `ModelSwap.jsx:72` `pick` | `POST /api/model-config/primary` | `main.py:641` `set_primary_model` | troca o modelo primário | `ai_brain.model_config` `update_one` (`main.py:651`) + auditoria `admin_audit` (`main.py:401`) |
 | Aba 2: lista de modelos | `ModelSwap.jsx:69` | `GET /api/models` | `main.py:634` `available_models` | `gateway.model_catalog()` | nenhum |
 | Aba 2: "Perguntar" | `ModelSwap.jsx:87` `ask` | `POST /api/chat/quick` | `main.py:707` `quick_chat` | guardrail -> `cache.lookup` -> `llm.call_with_fallback` -> `cache.store` | ver `cache.py::lookup`, `llm.py::get_active_config`, `cache.py::store` (seção 3) |

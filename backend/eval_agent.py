@@ -304,7 +304,7 @@ async def judge_rows(rows: list[dict], model: str) -> dict:
     from gateway import GatewayClient, text_content
 
     client = GatewayClient(role="judge")
-    verdicts, calls = [], []
+    verdicts = []
     for row in rows:
         payload = row.get("_judge_input") or {}
         if not payload.get("answer"):

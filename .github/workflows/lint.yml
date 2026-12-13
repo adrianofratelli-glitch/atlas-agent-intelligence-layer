@@ -1,0 +1,34 @@
+# Gerado por _shared/workspace/ci/gerar_lint.py (não edite à mão)
+name: lint
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install ruff==0.17.6
+      # Bug, não estilo: nome indefinido, redefinição, variável morta, sintaxe, caractere invisível.
+      - run: git ls-files '*.py' | xargs -r ruff check --isolated --select F821,F811,F841,E9,PLE --output-format github
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+      # Categoria padrão do oxlint (correção): erro falha, aviso só aparece na anotação.
+      - run: npx -y oxlint@1.97.0 --format github frontend/src
+      - name: tamanho de arquivo (aviso, não falha)
+        run: |
+          git ls-files '*.py' '*.js' '*.jsx' '*.ts' '*.tsx' '*.mjs' \
+            | grep -vE '(^|/)(tests?|dist|node_modules)/|\.min\.|fixtures' \
+            | while read -r f; do
+                n=$(wc -l < "$f")
+                if [ "$n" -gt 800 ]; then echo "::warning file=$f::$n linhas (orçamento 800): candidato a dividir"; fi
+              done

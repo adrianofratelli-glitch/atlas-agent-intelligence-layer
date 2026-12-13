@@ -14,6 +14,26 @@ updates:
     ignore:
       - dependency-name: "*"
         update-types: ["version-update:semver-major"]
+      - dependency-name: "anyio"  # teto declarado no manifesto
+        versions: [">=5"]
+      - dependency-name: "cryptography"  # teto declarado no manifesto
+        versions: [">=51"]
+      - dependency-name: "fastapi"  # teto declarado no manifesto
+        versions: [">=0.140"]
+      - dependency-name: "langfuse"  # teto declarado no manifesto
+        versions: [">=3"]
+      - dependency-name: "langgraph"  # teto declarado no manifesto
+        versions: [">=2"]
+      - dependency-name: "langgraph-checkpoint-mongodb"  # teto declarado no manifesto
+        versions: [">=1"]
+      - dependency-name: "mcp"  # teto declarado no manifesto
+        versions: [">=2"]
+      - dependency-name: "pydantic-settings"  # teto declarado no manifesto
+        versions: [">=3"]
+      - dependency-name: "pyjwt"  # teto declarado no manifesto
+        versions: [">=3"]
+      - dependency-name: "pymongo"  # teto declarado no manifesto
+        versions: [">=5"]
   - package-ecosystem: npm
     directory: "/"
     versioning-strategy: increase-if-necessary

@@ -29,7 +29,7 @@ _DONO = {
     **dict.fromkeys(('AREA_SCENARIOS', 'DEMO_PLAYLIST', 'SCENARIOS'), 'cenarios'),
     **dict.fromkeys(('MCP_SERVER_VERSION', '_GUARD_TAGS', '_GUARD_WARN', '_clean_for_display', '_memory_note', '_redact_trace_value', '_safe_tool_display', '_summarize_chain_text', '_tool_text', '_usage_metrics', 'list_agent_tools', 'mcp_server_params'), 'ferramentas'),
     **dict.fromkeys(('_run_tool_loop', 'run_loop_guarded', 'write_took_effect'), 'laco'),
-    **dict.fromkeys(('_load_recent_history', '_result', '_store_short_term', '_summarize_older_turns', 'run_agent'), 'turno'),
+    **dict.fromkeys(('SUMMARY_MAX_TOKENS', '_load_recent_history', '_result', '_store_short_term', '_summarize_older_turns', 'run_agent'), 'turno'),
 }
 
 # Nome importado -> submódulos que o usam. Leitura no pacote devolve o do primeiro; troca no pacote

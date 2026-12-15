@@ -58,6 +58,13 @@ async def _store_short_term(conversation_id, user_key, user_msg, final_answer,
     return turn_count
 
 
+# Teto de saída do resumo. Medido no Grove (2026-12-15): um resumo de 3 frases em português
+# gasta ~215 tokens para ~490 caracteres. Com 250, a resposta batia em max_tokens, o gateway
+# a tratava como incompleta e a conversa longa ficava sem resumo. O corte real é
+# MAX_SUMMARY_CHARS (caracteres), então o teto em tokens precisa folgar acima dele.
+SUMMARY_MAX_TOKENS = 512
+
+
 async def _summarize_older_turns(conversation_id: str, older_turns: list[dict]) -> str | None:
     """Condensa turnos fora da janela recente num resumo curto (1 chamada Sonnet).
 
@@ -75,7 +82,7 @@ async def _summarize_older_turns(conversation_id: str, older_turns: list[dict]) 
     try:
         resp = await modelo.anthropic_client.messages.create(
             model=modelo.SUMMARY_MODEL,
-            max_tokens=250,
+            max_tokens=SUMMARY_MAX_TOKENS,
             system=(
                 "Resuma esta parte ANTIGA de uma conversa de atendimento em até "
                 "3 frases, em português, mantendo fatos concretos (pedidos, "

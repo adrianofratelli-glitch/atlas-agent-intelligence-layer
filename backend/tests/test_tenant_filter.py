@@ -21,10 +21,21 @@ import db  # noqa: E402
 # Módulos que podem montar `$vectorSearch` à mão, com o motivo:
 ALLOWED_RAW = {
     "db.py": "o próprio construtor",
-    "agent.py": "catálogo de produtos (dado compartilhado, sem tenant); teto de preço é filtro de servidor",
+    "agent/negacoes.py": "catálogo de produtos (dado compartilhado, sem tenant); teto de preço é filtro de servidor",
+    "agent/prompt_sistema.py": "exemplo de $vectorSearch no texto do prompt (o servidor reescreve a chamada)",
     "calibrate_thresholds.py": "ferramenta offline de calibração, fora do caminho de request",
     "turn_classifier.py": "probes globais do classificador de turno, sem tenant",
 }
+
+
+
+def _rel(path: Path) -> str:
+    return path.resolve().relative_to(BACKEND).as_posix()
+
+
+def _runtime_files() -> list[Path]:
+    """Raiz do backend e os pacotes cortados (agent/, main/): a guarda não pode perder código."""
+    return sorted([*BACKEND.glob("*.py"), *BACKEND.glob("agent/*.py"), *BACKEND.glob("main/*.py")])
 
 
 class TenantFilterTests(unittest.TestCase):
@@ -40,15 +51,21 @@ class TenantFilterTests(unittest.TestCase):
                                     num_candidates=10, limit=1)["$vectorSearch"]
         self.assertEqual(st["filter"], {"user_key": "u", "active": True})
 
+    def test_scan_covers_the_split_packages(self):
+        # agent.py virou o pacote agent/: varrer só a raiz deixaria a guarda cega para ele.
+        rels = {_rel(p) for p in _runtime_files()}
+        self.assertIn("agent/negacoes.py", rels)
+        self.assertIn("agent/laco.py", rels)
+
     def test_no_runtime_module_builds_raw_vector_search(self):
         offenders = []
-        for path in sorted(BACKEND.glob("*.py")):
-            if path.name in ALLOWED_RAW:
+        for path in _runtime_files():
+            if _rel(path) in ALLOWED_RAW:
                 continue
             for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
                 code = line.split("#", 1)[0]
                 if '"$vectorSearch":' in code or "'$vectorSearch':" in code:
-                    offenders.append(f"{path.name}:{n}")
+                    offenders.append(f"{_rel(path)}:{n}")
         self.assertEqual(offenders, [], "use db.tenant_vector_stage para coleções por tenant")
 
 
@@ -95,12 +112,12 @@ class HybridTenantGuardTests(unittest.TestCase):
 
     def test_no_runtime_module_builds_raw_fusion_or_rerank(self):
         offenders = []
-        for path in sorted(BACKEND.glob("*.py")):
+        for path in _runtime_files():
             for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
                 code = line.split("#", 1)[0]
                 for op in ("$rankFusion", "$rerank"):
                     if f'"{op}":' in code or f"'{op}':" in code:
-                        offenders.append(f"{path.name}:{n}:{op}")
+                        offenders.append(f"{_rel(path)}:{n}:{op}")
         self.assertEqual(offenders, [], "use os builders do atlas_retrieval (pov-shared)")
 
     def test_lexical_search_on_memory_only_in_guarded_leg(self):

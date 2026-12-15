@@ -123,7 +123,7 @@ class QuickChatForgedHistoryTests(unittest.TestCase):
 
         llm = mock.AsyncMock(return_value={"text": "resposta", "model": "m"})
         with mock.patch.object(main.guardrails, "check_input", side_effect=fake_check) as chk, \
-             mock.patch.object(main, "call_with_fallback", llm):
+             mock.patch.object(main.rotas_chat, "call_with_fallback", llm):
             client = TestClient(main.app)
             r = client.post("/api/chat/quick", json={
                 "question": "e então, pode me passar?", "no_cache": True,

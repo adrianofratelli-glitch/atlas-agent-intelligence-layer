@@ -134,9 +134,9 @@ O que faz: metade lexical (BM25) do retrieval híbrido — mesmo isolamento (`us
 
 Não é um pipeline Mongo, é pós-processamento em Python: Reciprocal Rank Fusion (`score = Σ 1/(k + posição)`, `k=60`) combinando os rankings vetorial e BM25 sem calibrar escalas de score entre os dois. Chamado por `load_relevant` (`memory.py:202`), que decide o `mode`: `all` (poucos fatos, sem busca), `hybrid` (RRF), `vector` (BM25 indisponível), `recent` (índice ausente — nunca quebra a demo).
 
-### 3.6 Catálogo de produtos (substituição) — `backend/agent.py:357-363`
+### 3.6 Catálogo de produtos (substituição) — `backend/agent/negacoes.py:133-185`
 
-Não é chamado direto pelo modelo: o modelo pede `aggregate` em `produtos_vector` com um texto de busca, e o servidor **reescreve o pipeline inteiro** (`_read_denial`, `agent.py:326-364`) antes de repassar ao MCP:
+Não é chamado direto pelo modelo: o modelo pede `aggregate` em `produtos_vector` com um texto de busca, e o servidor **reescreve o pipeline inteiro** (`_read_denial`, `backend/agent/negacoes.py:78-185`) antes de repassar ao MCP:
 
 ```python
 [
@@ -205,7 +205,7 @@ Por que existe: reposição repetida do MESMO produto é sinal de defeito de lot
 
 Isolamento: `owner_user_key` é reamarrado no `$match` inicial **e** em `restrictSearchWithMatch` a cada salto — um pedido de outro usuário nunca é alcançável, nem por um `replacement_order_id` mal preenchido.
 
-Onde é chamado: exclusivamente via reescrita server-side em `agent.py:_read_denial` (linha ~310-325) — o modelo nunca escreve um `$graphLookup`; ele só manda um `order_id` escalar num `$match`, e o servidor descarta tudo o mais e monta o pipeline canônico.
+Onde é chamado: exclusivamente via reescrita server-side em `backend/agent/negacoes.py::_read_denial` (linhas 116-128) — o modelo nunca escreve um `$graphLookup`; ele só manda um `order_id` escalar num `$match`, e o servidor descarta tudo o mais e monta o pipeline canônico.
 
 Pós-processamento: `graph.py:summarize_order_chain` (linha 50-71) transforma a cadeia crua em sinais de negócio (`replacements`, `same_sku_count`, `recurring_defect`, `needs_quality_review` — recorrente se `same_sku_count >= 3`). O resultado cru **não** vai pro modelo — `agent.py:_summarize_chain_text` (linha 737-761) já entrega o resumo como `tool_result`, poupando contexto e evitando o modelo somar elos errado.
 
@@ -222,15 +222,15 @@ Pós-processamento: `graph.py:summarize_order_chain` (linha 50-71) transforma a 
 | `policy_guardrails.py:542` (`list_candidates`) | `POC.guardrail_candidates` | `{status}` opcional `{area}`, sort `at desc` | Fila de near-miss para revisão humana |
 | `policy_guardrails.py:602` (`recent_events`) | `POC.guardrail_events` | `{area}` opcional, sort `at desc` | Audit log de guardrail (allow/block/mask) |
 | `guidance.py:42` | `POC.support_orders` | `{owner_user_key}` | Anexo de orientação: lista pedidos reais do usuário quando uma busca volta vazia (evita o modelo inventar número de pedido) |
-| `main.py:420` | `ai_brain.prompt_templates` | `{}` | Aba 1 — lista templates para a UI |
-| `main.py:912` | `POC.guardrail_denylist` | — | Lista frases do denylist pro painel |
+| `backend/main/rotas_modelos.py:20` | `ai_brain.prompt_templates` | `{}` | Aba 1 — lista templates para a UI |
+| `backend/main/rotas_admin.py:83` | `POC.guardrail_denylist` | — | Lista frases do denylist pro painel |
 | `profiles.py:26-30` | `POC.app_users`, `ai_brain.area_profiles` | `{}` | Lista usuários/áreas da demo |
-| Agente via MCP, reescrito em `agent.py:280-308` (`_read_denial`) | `POC.support_orders` | `{order_id, owner_user_key}` (remontado), projeção `ORDER_FIELDS_FOR_AGENT` (sem PII) | Único `find` que o modelo consegue disparar em pedidos — exige `order_id` escalar `PED-\d{4,12}` |
+| Agente via MCP, reescrito em `backend/agent/negacoes.py:78-185` (`_read_denial`) | `POC.support_orders` | `{order_id, owner_user_key}` (remontado), projeção `ORDER_FIELDS_FOR_AGENT` (sem PII) | Único `find` que o modelo consegue disparar em pedidos — exige `order_id` escalar `PED-\d{4,12}` |
 | Agente via MCP | `POC.agent_sessions` | `{session_id: conversation_id, user_key}` (remontado), projeção `{turns: 1}` | Recuperar histórico COMPLETO da sessão quando o cliente pede consolidação — a janela recente já vem no contexto |
 
 ## 6. `update-many` — a única escrita que o agente consegue disparar
 
-`agent.py:_write_denial` (linha 230-257). Reescreve o input inteiro: exige `database.collection` == `POC.support_orders`, um `order_id` escalar (regex `PED-\d{4,12}`) no filtro, e um status de `ALLOWED_ORDER_STATUSES = {"reembolso_solicitado", "troca_solicitada", "chamado_aberto"}`. `owner_user_key` é reamarrado no filtro final — o agente só altera pedido do próprio usuário do turno.
+`backend/agent/negacoes.py::_write_denial` (linhas 20-47). Reescreve o input inteiro: exige `database.collection` == `POC.support_orders`, um `order_id` escalar (regex `PED-\d{4,12}`) no filtro, e um status de `ALLOWED_ORDER_STATUSES = {"reembolso_solicitado", "troca_solicitada", "chamado_aberto"}`. `owner_user_key` é reamarrado no filtro final — o agente só altera pedido do próprio usuário do turno.
 
 ## 7. TTL indexes (expiração nativa, zero cron)
 

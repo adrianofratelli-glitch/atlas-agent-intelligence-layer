@@ -41,7 +41,7 @@ class LiveProviderFallbackTests(unittest.IsolatedAsyncioTestCase):
                 else:
                     with patch.object(agent.anthropic_client.native.messages, 'create',
                                       AsyncMock(side_effect=error)), \
-                         patch.object(agent, 'LLM_BACKOFF_SECONDS', 0):
+                         patch.object(agent.modelo, 'LLM_BACKOFF_SECONDS', 0):
                         rows = await eval_agent.run_live(cases)
                 row = rows[0]
                 self.assertTrue(row['passed'], f'{failure}: {row["failures"]}')

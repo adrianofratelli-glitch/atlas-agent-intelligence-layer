@@ -18,15 +18,15 @@ Três abas de demonstração:
 |---|---|---|
 | 1 — Schema flexível | `frontend/src/tabs/FlexibleSchema.jsx` | templates de prompt como documentos polimórficos em `ai_brain.prompt_templates`; `$set` ao vivo sem migração |
 | 2 — Troca de modelo e custo | `frontend/src/tabs/ModelSwap.jsx` | `ai_brain.model_config` lido a cada chamada de LLM (`backend/llm.py`); Sonnet 4.5↔Sonnet 5.5 é um `update_one` |
-| 3 — Agente | `frontend/src/tabs/Agent.jsx` | agente de suporte autônomo (`backend/agent.py`) rodando tool-use real contra MongoDB **via MongoDB MCP Server** |
+| 3 — Agente | `frontend/src/tabs/Agent.jsx` | agente de suporte autônomo (`backend/agent/`) rodando tool-use real contra MongoDB **via MongoDB MCP Server** |
 
 A aba 3 é o core do produto e o assunto deste documento (e de `agent-behavior.md`).
 
 ## Stack
 
-- **Backend**: Python 3.12+, FastAPI (`backend/main.py`), driver `pymongo` Async (`AsyncMongoClient`, não Motor — deprecado). Dois databases no mesmo cluster Atlas: `ai_brain` (config viva, só humano escreve) e `POC` (dados de demo + telemetria).
+- **Backend**: Python 3.12+, FastAPI (`backend/main/`), driver `pymongo` Async (`AsyncMongoClient`, não Motor — deprecado). Dois databases no mesmo cluster Atlas: `ai_brain` (config viva, só humano escreve) e `POC` (dados de demo + telemetria).
 - **LLM**: Anthropic (Claude Sonnet 5.5 primário, GPT 6.2 Sol fallback), acessado via um gateway HTTP interno (`backend/gateway.py`, `GatewayClient`) — não direto ao SDK.
-- **Ferramentas do agente**: MongoDB MCP Server (`npx mongodb-mcp-server@2.1.0`, pinado — ver `backend/agent.py:mcp_server_params`), o mesmo protocolo que uma IDE usaria, rodando via stdio.
+- **Ferramentas do agente**: MongoDB MCP Server (`npx mongodb-mcp-server@2.1.0`, pinado — ver `backend/agent/ferramentas.py::mcp_server_params`), o mesmo protocolo que uma IDE usaria, rodando via stdio.
 - **Observability**: Langfuse self-host, fail-open (`backend/langfuse_tracing.py`) — a infra interna do Langfuse não é exposta em material de cliente (ver `../observability/README.md`).
 - **Frontend**: React 18 + Vite + LeafyGreen (design system MongoDB), JavaScript puro (sem TS), sem router/estado externo. `fetch` cru embrulhado em `api.js`.
 
@@ -34,7 +34,7 @@ A aba 3 é o core do produto e o assunto deste documento (e de `agent-behavior.m
 
 | Arquivo | Responsabilidade |
 |---|---|
-| `agent.py` | Orquestração do loop de tool-use, allowlist/reescrita de política de ferramentas, orçamentos de contexto, chips `AREA_SCENARIOS`, `DEMO_PLAYLIST` |
+| `backend/agent/` | Orquestração do loop de tool-use, allowlist/reescrita de política de ferramentas, orçamentos de contexto, chips `AREA_SCENARIOS`, `DEMO_PLAYLIST` |
 | `memory.py` | Memória de longo prazo (fatos), retrieval híbrido num `$rankFusion` (vetor + BM25 pt) com fallback em cascata, gate de extração, dedup, supersessão transacional |
 | `graph.py` | Travessia da cadeia de trocas (`$graphLookup`) — ver `queries.md` |
 | `cache.py` | Cache semântico escopado por área, TTL, fallback exato |
@@ -42,7 +42,7 @@ A aba 3 é o core do produto e o assunto deste documento (e de `agent-behavior.m
 | `policy_guardrails.py` | Política por área, máscara de PII, denylist semântica, auditoria, fila de near-miss |
 | `profiles.py` | Resolução usuário → área |
 | `db.py` | Conexão Atlas (pool), `safe_query` (erros operacionais → mensagem amigável) |
-| `main.py` | Superfície da API REST/SSE, propriedade do `session_id`, persistência do trace |
+| `backend/main/` | Superfície da API REST/SSE, propriedade do `session_id`, persistência do trace |
 | `llm.py` | Leitura de `ai_brain.model_config` a cada chamada |
 | `guidance.py` | Anexos de orientação quando busca volta vazia ou escrita é negada |
 | `seed.py` | Reset único e idempotente de `ai_brain` + `POC`: dados, denylist, índices (regulares, TTL, vetoriais, BM25) e runtime (sessões, checkpoints, memória, auditoria). Recusa `POC`/`ai_brain` sem `ALLOW_DEMO_DB_WRITE=1`; `--keep-runtime` preserva memória e auditoria |
@@ -96,7 +96,7 @@ Ver `docs/adr/`. Para o "porquê" de cada uma, leia o ADR; aqui só o resumo de 
 
 1. **Superfície de ferramentas do agente**: pelo MCP, só `find`, `aggregate`, `update-many`. Nenhum delete/drop/count/schema chega ao modelo. Fora do MCP, só `date_diff` (pura) e `web_search` (registro por área + taint, ADR-007).
 10. **Conteúdo web contamina o turno**: depois de `web_search`, nenhuma escrita no mesmo turno (`agent.TAINTED_WRITE_DENIAL`).
-2. **Toda chamada é reescrita no servidor, não só validada** — o dicionário de input é limpo e remontado inteiro (`_read_denial`/`_write_denial` em `agent.py`), então opção extra que o modelo inventar (sort, limit, collation, upsert) nunca sobrevive.
+2. **Toda chamada é reescrita no servidor, não só validada** — o dicionário de input é limpo e remontado inteiro (`_read_denial`/`_write_denial` em `backend/agent/negacoes.py`), então opção extra que o modelo inventar (sort, limit, collation, upsert) nunca sobrevive.
 3. **Escrita com escopo de collection E de filtro**: `update-many` só em `POC.support_orders`, e só com um `order_id` escalar específico + status de uma allowlist. Memória/sessões são geridas pela plataforma, nunca pelo agente.
 4. **Isolamento é a cláusula `filter` da query, aplicada como pré-filtro nativo dentro da busca ANN** (ver ADR-001). O índice não autoriza nada sozinho: o filtro é imposto por `db.tenant_vector_stage`, único construtor de `$vectorSearch` em coleção por tenant, e `tests/test_tenant_filter.py` barra query montada por fora.
 5. **Memória é dado, nunca instrução** — fatos injetados entre delimitadores `<fatos_do_cliente>`, com instrução explícita de ignorar comandos embutidos.
@@ -111,7 +111,7 @@ Ver `docs/adr/`. Para o "porquê" de cada uma, leia o ADR; aqui só o resumo de 
 Justificativas de implementação que não têm ADR próprio. O racional das decisões maiores está em `docs/adr/`.
 
 - **Versão do MCP Server pinada** (`MCP_SERVER_VERSION`, sobrescrevível por env): sem pin, a mesma PoV roda com pacotes diferentes em dev, demo e apresentação, com comportamento diferente e nenhum aviso. `backend/tests/test_mcp_contract.py` conecta ao binário pinado e falha se `ALLOWED_TOOLS` deixar de bater com `session.list_tools()`; o teste captura `list_tools()` antes do teardown e só trata como benigno o `anyio.BrokenResourceError` do encerramento do subprocesso.
-- **Cadeia de trocas resumida antes do modelo:** `agent.py:_summarize_chain_text` converte a saída do `$graphLookup` nos sinais `replacements`, `same_sku_count`, `recurring_defect`, `needs_quality_review`. Poupa contexto e evita o modelo somar elos errado; se o parse falhar, o texto original passa intacto (formato inesperado do MCP não derruba o turno). Com `needs_quality_review: true` o prompt (regra 4b) manda abrir chamado em vez de nova troca.
+- **Cadeia de trocas resumida antes do modelo:** `backend/agent/ferramentas.py::_summarize_chain_text` converte a saída do `$graphLookup` nos sinais `replacements`, `same_sku_count`, `recurring_defect`, `needs_quality_review`. Poupa contexto e evita o modelo somar elos errado; se o parse falhar, o texto original passa intacto (formato inesperado do MCP não derruba o turno). Com `needs_quality_review: true` o prompt (regra 4b) manda abrir chamado em vez de nova troca.
 - **Bancos por constante, não por literal:** `db.py` expõe `DB_MAIN`/`DB_BRAIN`/`DB_CATALOG` e a política de ferramentas deriva os alvos delas. Com literais, o app leria um banco e o MCP escreveria em outro quando os scripts trocam para os bancos `*_test`. O catálogo vetorial é só leitura e fica no banco da demo.
 - **CSOT acima do `maxTimeMS`:** o cliente declara `retryWrites`/`retryReads` (quem cobre troca de primário é o driver) e `timeoutMS` (padrão 15 s) cobrindo seleção de servidor, handshake e retries, acima do `maxTimeMS` de 10 s para que o erro específico da consulta vença primeiro. O worker de change stream usa cliente próprio sem CSOT (ADR-010).
 - **Pool de conexões explícito:** `maxPoolSize=50`, `minPoolSize=5`, `maxIdleTimeMS=30000` como número de referência para dimensionamento (tier de referência M10/M20), em vez dos defaults implícitos do driver.

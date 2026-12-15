@@ -16,6 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from pymongo.errors import DuplicateKeyError  # noqa: E402
 
 import agent  # noqa: E402
+import cache  # noqa: E402
 import agent_graph  # noqa: E402
 import web_search  # noqa: E402
 
@@ -139,11 +140,11 @@ class TaintTests(unittest.TestCase):
                                   "cache_read_input_tokens", "cache_creation_input_tokens")}
         create = mock.AsyncMock(side_effect=responses)
         self.create = create
-        with mock.patch.object(agent, "_create_with_retry", create), \
+        with mock.patch.object(agent.modelo, "_create_with_retry", create), \
                 mock.patch.object(agent.web_search, "run", fake_run), \
-                mock.patch.object(agent, "denial_hint",
+                mock.patch.object(agent.laco, "denial_hint",
                                   mock.AsyncMock(side_effect=lambda u, d: d)), \
-                mock.patch.object(agent, "resolve_connection_id",
+                mock.patch.object(agent.sessao, "resolve_connection_id",
                                   mock.AsyncMock(return_value="conn")):
             answer = asyncio.run(agent._run_tool_loop(
                 session, [], "sys", "", "pergunta", lambda *a, **k: events.append((a, k)),
@@ -222,16 +223,16 @@ class CapabilityStampTests(unittest.TestCase):
     """Resposta gerada sem web não é servida depois que a área ganhou a web (e vice-versa)."""
 
     def test_seeded_faq_without_stamp_is_always_valid(self):
-        self.assertTrue(agent.cache._capability_ok({"answer": "FAQ"}, True))
-        self.assertTrue(agent.cache._capability_ok({"answer": "FAQ"}, False))
+        self.assertTrue(cache._capability_ok({"answer": "FAQ"}, True))
+        self.assertTrue(cache._capability_ok({"answer": "FAQ"}, False))
 
     def test_refusal_cached_without_web_is_not_served_once_web_is_on(self):
-        self.assertFalse(agent.cache._capability_ok({"web_enabled": False}, True))
-        self.assertFalse(agent.cache._capability_ok({"web_enabled": True}, False))
-        self.assertTrue(agent.cache._capability_ok({"web_enabled": True}, True))
+        self.assertFalse(cache._capability_ok({"web_enabled": False}, True))
+        self.assertFalse(cache._capability_ok({"web_enabled": True}, False))
+        self.assertTrue(cache._capability_ok({"web_enabled": True}, True))
 
     def test_legacy_caller_does_not_check(self):
-        self.assertTrue(agent.cache._capability_ok({"web_enabled": False}, None))
+        self.assertTrue(cache._capability_ok({"web_enabled": False}, None))
 
     def test_clock_asks_to_cite_the_reference_date(self):
         self.assertIn("13/10/2026", agent.clock_block(FIXED_NOW))

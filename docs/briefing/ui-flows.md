@@ -55,14 +55,14 @@ Estados de UI relevantes em `Agent.jsx` (via `useState`): `scenarios` (chips por
 ## Fluxo do usuário na aba Agente
 
 1. Escolhe um usuário no seletor de identidade — isso chama `POST /api/auth/token`; a partir daí toda requisição carrega o token, e a área do usuário sai da **claim do token**, nunca do payload. É o que garante que isolamento de cache/política por área é real (não um filtro que dá pra mudar no DevTools).
-2. Clica um chip de pergunta sugerida — **ninguém digita pergunta ao vivo na demo**. Os chips vêm filtrados pela área do usuário e referenciam pedidos do próprio usuário (senão o primeiro clique já bate no isolamento e devolve vazio). Catálogo de chips: `AREA_SCENARIOS` em `backend/agent.py`.
+2. Clica um chip de pergunta sugerida — **ninguém digita pergunta ao vivo na demo**. Os chips vêm filtrados pela área do usuário e referenciam pedidos do próprio usuário (senão o primeiro clique já bate no isolamento e devolve vazio). Catálogo de chips: `AREA_SCENARIOS` em `backend/agent/cenarios.py`.
 3. `POST /api/agent/run/stream` roda o turno e entrega cada evento de `emit()` via Server-Sent Events assim que é gerado — a UI mostra o passo em andamento ("chamando ferramenta X...") em vez de esperar o trace inteiro (até `AGENT_TURN_TIMEOUT_SECONDS`, 120s). Consumido via `fetch` + `ReadableStream` em `api.js:agentRunStream` (não `EventSource`, que não suporta POST/headers de auth).
 4. `POST /api/agent/run` (sem streaming) segue existindo para scripts/smoke test.
-5. Botão "▶ Demo automática" roda `DEMO_PLAYLIST` (`backend/agent.py`) — script narrativo que troca de identidade ao vivo, demonstrando memória por usuário e persona/guardrail/cache por área na sequência.
+5. Botão "▶ Demo automática" roda `DEMO_PLAYLIST` (`backend/agent/cenarios.py`) — script narrativo que troca de identidade ao vivo, demonstrando memória por usuário e persona/guardrail/cache por área na sequência.
 
 ## Endpoints de inspeção e reset (essenciais pra demo repetível)
 
-Listados em `backend/main.py`. Os principais, por o que resolvem:
+Listados em `backend/main/`. Os principais, por o que resolvem:
 
 | Endpoint | Resolve |
 |---|---|
@@ -96,6 +96,6 @@ Passos 5–9 são os que ganham a conversa contra "isso eu faço com uma extens�
 
 - `python seed.py` se pedidos foram mexidos em ensaio (restaura status **e invalida cache de runtime**) — nunca rodar durante apresentação ao vivo.
 - Cache e memória limpos pelos endpoints de reset entre um cliente e outro.
-- Uma pergunta de catálogo de aquecimento (exercita `$vectorSearch` via MCP — caminho com mais peças no meio, primeira agregação de uma sessão MCP custa ~5s vs. ~650ms nas seguintes; ver `agent.py:warm_up_session`).
+- Uma pergunta de catálogo de aquecimento (exercita `$vectorSearch` via MCP — caminho com mais peças no meio, primeira agregação de uma sessão MCP custa ~5s vs. ~650ms nas seguintes; ver `backend/agent/sessao.py::warm_up_session`).
 - `calibrate_thresholds.py` rodado depois de qualquer mudança de índice/embedding.
 - Conferir a listagem de ferramentas MCP disponíveis (`GET /api/agent/tools`) antes de começar — sessão MCP viva.

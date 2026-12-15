@@ -20,7 +20,19 @@ sys.path.insert(0, str(BACKEND))
 _LITERAL = re.compile(r'\bPOC\.[a-z_]|\bai_brain\.[a-z_]|"POC"|\'POC\'|"ai_brain"')
 # O template do prompt cita "POC" de propósito: `agent._render_system` troca pelo banco real
 # (coberto em `test_rendered_prompt_names_only_the_configured_databases`).
-_ALLOWED = {("agent.py", "_SYSTEM_TEMPLATE"), ("agent.py", "_render_system")}
+_ALLOWED = {("agent/prompt_sistema.py", "_SYSTEM_TEMPLATE"), ("agent/prompt_sistema.py", "_render_system")}
+
+
+def _rel(path: Path) -> str:
+    try:
+        return path.resolve().relative_to(BACKEND).as_posix()
+    except ValueError:
+        return path.name
+
+
+def runtime_files() -> list[Path]:
+    """Módulos de runtime: a raiz do backend e os pacotes cortados (agent/, main/)."""
+    return sorted([*BACKEND.glob("*.py"), *BACKEND.glob("agent/*.py"), *BACKEND.glob("main/*.py")])
 
 
 def _owner(tree):
@@ -44,14 +56,14 @@ def literal_db_names(path: Path) -> list[str]:
     for n in ast.walk(tree):
         if (isinstance(n, ast.Constant) and isinstance(n.value, str) and id(n) not in prose
                 and _LITERAL.search(n.value)
-                and (path.name, owners.get(id(n))) not in _ALLOWED):
-            hits.append(f"{path.name}:{n.lineno}: {n.value[:80]!r}")
+                and (_rel(path), owners.get(id(n))) not in _ALLOWED):
+            hits.append(f"{_rel(path)}:{n.lineno}: {n.value[:80]!r}")
     return hits
 
 
 class LiteralDatabaseNameTests(unittest.TestCase):
     def test_runtime_code_has_no_hardcoded_database_name(self):
-        hits = [h for p in sorted(BACKEND.glob("*.py")) if p.name != "seed.py"
+        hits = [h for p in runtime_files() if p.name != "seed.py"
                 for h in literal_db_names(p)]
         self.assertEqual(hits, [], "use db.DB_MAIN / DB_BRAIN / DB_CATALOG")
 
@@ -66,8 +78,8 @@ class LiteralDatabaseNameTests(unittest.TestCase):
 class RenderedNamesTests(unittest.TestCase):
     def test_rendered_prompt_names_only_the_configured_databases(self):
         import agent
-        with mock.patch.object(agent, "DB_MAIN", "POC_test"), \
-                mock.patch.object(agent, "DB_CATALOG", "POC"):
+        with mock.patch.object(agent.prompt_sistema, "DB_MAIN", "POC_test"), \
+                mock.patch.object(agent.prompt_sistema, "DB_CATALOG", "POC"):
             rendered = agent._render_system(agent._SYSTEM_TEMPLATE)
         self.assertNotIn("POC.", rendered)
         self.assertIn('collection "support_orders" do database "POC_test"', rendered)

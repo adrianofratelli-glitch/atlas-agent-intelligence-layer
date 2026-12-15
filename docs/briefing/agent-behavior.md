@@ -4,13 +4,13 @@
 
 Claude Sonnet 5.5 é o primário; GPT 6.2 Sol é o fallback. Ambos usam o gateway configurado. Sol usa Responses, com `store=false`, histórico completo e correlação entre chamada e resultado da ferramenta. O executor mantém allowlists, isolamento, máscara de PII e aprovação humana. 404 pula direto para o fallback; rede/429/5xx têm retry; 400/401/403 falham fechado. Resposta incompleta não libera tools. A configuração ativa é alterada por `backend/scripts/configure_model_fallback.py`, com dry-run padrão e `--apply` protegido pela guarda de banco.
 
-> Este é o arquivo que responde "como o agente tá fazendo checkpoint/memória" na hora, sem precisar reler `agent.py` inteiro. Extraído do código real em `backend/agent.py`, `backend/memory.py`, `backend/graph.py`, `backend/main.py` (2026-09-19).
+> Este é o arquivo que responde "como o agente tá fazendo checkpoint/memória" na hora, sem precisar reler `backend/agent/` inteiro. Extraído do código real em `backend/agent/`, `backend/memory.py`, `backend/graph.py`, `backend/main/` (2026-09-19).
 
 ## Orquestração: StateGraph do LangGraph (desde 2026-09-29)
 
-O turno é um `StateGraph` em `backend/agent_graph.py` (nós: identity, guard_input, resume_check, blocked, scope, cache_lookup, cache_finish, run_pipeline, cache_store, finalize), compilado com `MongoDBSaver` (`langgraph-checkpoint-mongodb`), `thread_id = conversation_id`, collections `langgraph_checkpoints`/`langgraph_checkpoint_writes`. `run_agent` (em `agent.py`) é um wrapper fino que delega a `agent_graph.run_turn`.
+O turno é um `StateGraph` em `backend/agent_graph.py` (nós: identity, guard_input, resume_check, blocked, scope, cache_lookup, cache_finish, run_pipeline, cache_store, finalize), compilado com `MongoDBSaver` (`langgraph-checkpoint-mongodb`), `thread_id = conversation_id`, collections `langgraph_checkpoints`/`langgraph_checkpoint_writes`. `run_agent` (em `backend/agent/turno.py`) é um wrapper fino que delega a `agent_graph.run_turn`.
 
-O que continua manual, de propósito: o loop de tool-use contra a API da Anthropic (`_run_tool_loop` em `agent.py`), executado dentro do nó `run_pipeline`, e as ferramentas, que vêm do MongoDB MCP Server. `open_turn`/`interrupted_turn` (checkpoint manual `pending_turn`) foram removidos; o checkpoint agora é nativo.
+O que continua manual, de propósito: o loop de tool-use contra a API da Anthropic (`_run_tool_loop` em `backend/agent/laco.py`), executado dentro do nó `run_pipeline`, e as ferramentas, que vêm do MongoDB MCP Server. `open_turn`/`interrupted_turn` (checkpoint manual `pending_turn`) foram removidos; o checkpoint agora é nativo.
 
 Notas abaixo sobre "checkpoint manual" descrevem o desenho anterior à migração, exceto onde citarem `agent_graph.py`.
 
@@ -28,17 +28,17 @@ O `/api/chat/quick` também passa os turnos de usuário do histórico (que vem d
 
 ### Onde as ferramentas vêm de: MongoDB MCP Server, não function-calling caseiro
 
-O agente não implementa suas próprias tools em Python. Ele conecta, via stdio, no **MongoDB MCP Server** real (`npx mongodb-mcp-server@2.1.0`, versão pinada em `MCP_SERVER_VERSION`, `agent.py:mcp_server_params`, linha 710-717) — o mesmo protocolo/binário que uma IDE usaria pra falar com um Atlas. `list_agent_tools` (linha 720-734) lista as tools do MCP e filtra pela allowlist local.
+O agente não implementa suas próprias tools em Python. Ele conecta, via stdio, no **MongoDB MCP Server** real (`npx mongodb-mcp-server@2.1.0`, versão pinada em `MCP_SERVER_VERSION`, `backend/agent/ferramentas.py::mcp_server_params`, linha 710-717) — o mesmo protocolo/binário que uma IDE usaria pra falar com um Atlas. `list_agent_tools` (linha 720-734) lista as tools do MCP e filtra pela allowlist local.
 
-### Pool de sessões MCP (`backend/main.py`)
+### Pool de sessões MCP (`backend/main/`)
 
-Não é uma sessão única. `main.py` mantém um **pool de `MCP_POOL_SIZE` sessões** (default 3, env var), cada uma seu próprio subprocesso stdio:
+Não é uma sessão única. `backend/main/` mantém um **pool de `MCP_POOL_SIZE` sessões** (default 3, env var), cada uma seu próprio subprocesso stdio:
 
-- `_mcp_supervisor` (`main.py:70`) — uma task asyncio por slot do pool, cada uma dona de conectar, fazer ping a cada 30s, e reconectar com backoff sozinha se cair, sem afetar as outras sessões.
-- `get_mcp_session` (`main.py:113`) — round-robin entre as sessões vivas do pool.
+- `_mcp_supervisor` (`backend/main/mcp_pool.py:33`) — uma task asyncio por slot do pool, cada uma dona de conectar, fazer ping a cada 30s, e reconectar com backoff sozinha se cair, sem afetar as outras sessões.
+- `get_mcp_session` (`backend/main/mcp_pool.py:184`) — round-robin entre as sessões vivas do pool.
 - Por quê: antes havia UMA sessão global — toda `call_tool` concorrente esperava na mesma pipe stdio, e um subprocess travado derrubava todos os requests em voo. O pool existe pra isso não ser o teto de escalabilidade do backend.
-- `resolve_connection_id` (`agent.py:159-173`) resolve o `connectionId` do MCP uma vez por sessão (cacheado por `id(session)`), porque deixar o modelo inventar esse id ("default"/"mongodb-atlas") faz o MCP recusar a chamada — a conexão é propriedade do servidor, nunca do modelo.
-- `warm_up_session` (`agent.py:183-205`) dispara uma agregação vazia logo após conectar: a PRIMEIRA agregação de uma sessão MCP custa ~5s, as seguintes ~650ms (o `find` não paga esse custo). Sem isso, o primeiro cliente da demo pagaria os 5s no meio da apresentação.
+- `resolve_connection_id` (`backend/agent/sessao.py:30-44`) resolve o `connectionId` do MCP uma vez por sessão (cacheado por `id(session)`), porque deixar o modelo inventar esse id ("default"/"mongodb-atlas") faz o MCP recusar a chamada — a conexão é propriedade do servidor, nunca do modelo.
+- `warm_up_session` (`backend/agent/sessao.py:54-76`) dispara uma agregação vazia logo após conectar: a PRIMEIRA agregação de uma sessão MCP custa ~5s, as seguintes ~650ms (o `find` não paga esse custo). Sem isso, o primeiro cliente da demo pagaria os 5s no meio da apresentação.
 
 ### Allowlist de ferramentas e reescrita server-side
 
@@ -49,7 +49,7 @@ ALLOWED_TOOLS = READ_TOOLS | WRITE_TOOLS
 ```
 
 Só isso chega ao modelo pelo MCP — nenhum delete/drop/count/schema. Fora do MCP existem
-mais duas, despachadas em `_run_tool_loop` (ver "Ferramentas fora do MCP" abaixo). E cada chamada é **reescrita** (não só validada) antes de ir ao MCP: `_read_denial` (agent.py:280-366) e `_write_denial` (agent.py:230-257) limpam o dicionário de input inteiro e remontam com os parâmetros que sobrevivem à política (`order_id` escalar, `owner_user_key` amarrado, status de uma allowlist, pipeline `$vectorSearch`/`$graphLookup` canônico). Detalhe completo em `queries.md` e `architecture.md`.
+mais duas, despachadas em `_run_tool_loop` (ver "Ferramentas fora do MCP" abaixo). E cada chamada é **reescrita** (não só validada) antes de ir ao MCP: `_read_denial` (`backend/agent/negacoes.py:78-185`) e `_write_denial` (`backend/agent/negacoes.py:20-47`) limpam o dicionário de input inteiro e remontam com os parâmetros que sobrevivem à política (`order_id` escalar, `owner_user_key` amarrado, status de uma allowlist, pipeline `$vectorSearch`/`$graphLookup` canônico). Detalhe completo em `queries.md` e `architecture.md`.
 
 ### Ferramentas fora do MCP: `date_diff` e `web_search` (ADR-007, desde 2026-10-13)
 
@@ -77,7 +77,7 @@ mais duas, despachadas em `_run_tool_loop` (ver "Ferramentas fora do MCP" abaixo
   `cache._capability_ok` transforma em miss um acerto gravado com outra disponibilidade de
   ferramenta. Pergunta que cita `PED-…` nem lê o cache.
 
-## O loop de tool-use (`_run_tool_loop`, `agent.py:851-1004`)
+## O loop de tool-use (`_run_tool_loop`, `backend/agent/laco.py:19-241`)
 
 Este é o "cérebro" do turno — o mais próximo de um `StateGraph` que este projeto tem, mas é um `for` explícito:
 
@@ -103,7 +103,7 @@ Controles de segurança do loop:
 - `MAX_ITERS = 6` — teto de rounds de tool-use.
 - `AGENT_MAX_TURN_TOKENS` (env var, default implícito no código) — teto de custo, checado a cada rodada.
 - `AGENT_TURN_TIMEOUT_SECONDS` (default 120s, env var) — deadline do turno inteiro (loop + tools).
-- `LLM_RETRIES = 2` com backoff exponencial (1s, 2s) no MESMO modelo antes de cair pro `fallback_model` do `ai_brain.model_config` (`_create_with_retry`, agent.py:79-111) — para rede/429/5xx; 404 e resposta incompleta vão direto ao fallback; 400/401/403 propagam sem trocar modelo.
+- `LLM_RETRIES = 2` com backoff exponencial (1s, 2s) no MESMO modelo antes de cair pro `fallback_model` do `ai_brain.model_config` (`_create_with_retry`, `backend/agent/modelo.py:61-112`) — para rede/429/5xx; 404 e resposta incompleta vão direto ao fallback; 400/401/403 propagam sem trocar modelo.
 
 ### Prompt caching: dois blocos de system, não um
 
@@ -132,7 +132,7 @@ Limite: casa frases, não entende o texto. Oferta ("posso abrir um chamado"), es
 
 Collection: `POC.agent_sessions`. Documento por `session_id` + `user_key`, com array `turns[]`.
 
-### Escrita (`_store_short_term`, `agent.py:1007-1047`)
+### Escrita (`_store_short_term`, `backend/agent/turno.py:18-58`)
 
 ```python
 coll.update_one(
@@ -148,9 +148,9 @@ coll.update_one(
 
 `$slice: -200` (`MAX_SESSION_TURNS`) — o array nunca cresce sem teto (schema design: array sem limite é anti-pattern). `user_msg`/`final_answer` já chegam aqui pós-guardrail — PII nunca é persistida em claro.
 
-### Leitura / hidratação no contexto (`_load_recent_history`, `agent.py:1082-1127`)
+### Leitura / hidratação no contexto (`_load_recent_history`, `backend/agent/turno.py:93-138`)
 
-Padrão híbrido, não é RAM: a janela recente (`HISTORY_TURNS = 6`, últimas 3 trocas) é lida do MongoDB e injetada literalmente nas `messages` do loop — referências implícitas ("aquele pedido que eu falei") funcionam. Turnos mais antigos que a janela **não são descartados nem cortados por caractere**: a partir de `SUMMARY_TRIGGER_TURNS = 12`, eles passam por **um resumo via Sonnet** (`_summarize_older_turns`, agent.py:1050-1079, `SUMMARY_MODEL = "claude-sonnet-5-5"`, até 3 frases, `MAX_SUMMARY_CHARS = 600`), cacheado no próprio documento da sessão (`history_summary`, `history_summary_covers`) até novos turnos antigos aparecerem — não resume a cada turno.
+Padrão híbrido, não é RAM: a janela recente (`HISTORY_TURNS = 6`, últimas 3 trocas) é lida do MongoDB e injetada literalmente nas `messages` do loop — referências implícitas ("aquele pedido que eu falei") funcionam. Turnos mais antigos que a janela **não são descartados nem cortados por caractere**: a partir de `SUMMARY_TRIGGER_TURNS = 12`, eles passam por **um resumo via Sonnet** (`_summarize_older_turns`, `backend/agent/turno.py:61-90`, `SUMMARY_MODEL = "claude-sonnet-5-5"`, até 3 frases, `MAX_SUMMARY_CHARS = 600`), cacheado no próprio documento da sessão (`history_summary`, `history_summary_covers`) até novos turnos antigos aparecerem — não resume a cada turno.
 
 Se o cliente pedir para "consolidar TODAS as perguntas desta sessão", o system prompt instrui o modelo a chamar `find` em `POC.agent_sessions` com o filtro `{session_id}` (reamarrado a `user_key` pelo reescritor) — o histórico completo é sempre uma query, nunca um objeto em memória do processo.
 

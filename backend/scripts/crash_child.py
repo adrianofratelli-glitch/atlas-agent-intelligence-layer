@@ -47,13 +47,13 @@ async def run_mid_tool(conversation_id: str) -> None:
         await asyncio.sleep(300)      # o pai mata muito antes
 
     session = chaos_suite.FakeSession(hang)
-    agent.anthropic_client = chaos_suite.FakeLLM()
-    agent.resolve_connection_id = lambda _s: _connection_id()
+    agent.modelo.anthropic_client = chaos_suite.FakeLLM()
+    agent.sessao.resolve_connection_id = lambda _s: _connection_id()
     # Teto por tool alto de propósito: o cenário é o processo morrer ANTES de
     # qualquer mecanismo do app reagir.
     os.environ["TOOL_TIMEOUT_SECONDS"] = "300"
     os.environ["AGENT_TURN_TIMEOUT_SECONDS"] = "300"
-    agent.AGENT_TURN_TIMEOUT_SECONDS = 300.0
+    agent.modelo.AGENT_TURN_TIMEOUT_SECONDS = 300.0
     print("PRONTO", flush=True)       # sinal para o pai: já estou dentro do turno
     await agent.run_agent(session, scenario=None,
                           message="onde está meu pedido PED-1001?",

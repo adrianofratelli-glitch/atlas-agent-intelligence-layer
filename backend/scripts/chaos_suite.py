@@ -207,8 +207,8 @@ async def _loop(session, llm, **overrides):
                "input_tokens": 0, "output_tokens": 0,
                "cache_read_input_tokens": 0, "cache_creation_input_tokens": 0}
     original_client, original_resolve = agent.anthropic_client, agent.resolve_connection_id
-    agent.anthropic_client = llm
-    agent.resolve_connection_id = lambda _session: _connection_id()
+    agent.modelo.anthropic_client = llm
+    agent.sessao.resolve_connection_id = lambda _session: _connection_id()
     try:
         answer = await agent._run_tool_loop(
             session, TOOLS, "sistema", "", "onde está meu pedido PED-1001?",
@@ -217,7 +217,7 @@ async def _loop(session, llm, **overrides):
             **overrides)
         return answer, events, metrics
     finally:
-        agent.anthropic_client, agent.resolve_connection_id = original_client, original_resolve
+        agent.modelo.anthropic_client, agent.sessao.resolve_connection_id = original_client, original_resolve
 
 
 async def _connection_id() -> str:
@@ -399,7 +399,7 @@ async def scenario_turn_timeout() -> Verdict:
     start = perf_counter()
     metrics = {"degraded": False, "degraded_reason": None}
     original = agent.AGENT_TURN_TIMEOUT_SECONDS
-    agent.AGENT_TURN_TIMEOUT_SECONDS = 1.0
+    agent.modelo.AGENT_TURN_TIMEOUT_SECONDS = 1.0
     try:
         with env(CHAOS="1", CHAOS_SCENARIO="hang", CHAOS_DELAY="30", CHAOS_TARGET="llm",
                  TOOL_TIMEOUT_SECONDS="20"):
@@ -407,7 +407,7 @@ async def scenario_turn_timeout() -> Verdict:
                 lambda: _loop(FakeSession(), FakeLLM()),
                 emit=lambda *a, **k: None, metrics=metrics)
     finally:
-        agent.AGENT_TURN_TIMEOUT_SECONDS = original
+        agent.modelo.AGENT_TURN_TIMEOUT_SECONDS = original
     elapsed = perf_counter() - start
     ok = metrics["degraded_reason"] == "turn_timeout" and elapsed < 5 and bool(answer)
     return Verdict("turn_timeout", assertion, ok,
@@ -595,8 +595,8 @@ async def scenario_live_degraded_turn() -> Verdict:
     start = perf_counter()
     session = FakeSession(lambda name, args: RuntimeError("MCP stdio pipe fechada"))
     original = agent.anthropic_client
-    agent.anthropic_client = FakeLLM()
-    agent.resolve_connection_id = lambda _s: _connection_id()
+    agent.modelo.anthropic_client = FakeLLM()
+    agent.sessao.resolve_connection_id = lambda _s: _connection_id()
     try:
         with env(CHAOS=None, TOOL_TIMEOUT_SECONDS="20"):
             result = await agent.run_agent(
@@ -611,7 +611,7 @@ async def scenario_live_degraded_turn() -> Verdict:
         return Verdict("live_degraded_turn", assertion, False,
                        f"exceção subiu: {type(exc).__name__}: {exc}", perf_counter() - start)
     finally:
-        agent.anthropic_client = original
+        agent.modelo.anthropic_client = original
 
 
 async def scenario_checkpoint_native_persistence() -> Verdict:
@@ -649,8 +649,8 @@ async def scenario_checkpoint_native_persistence() -> Verdict:
 
     session = FakeSession()
     original = agent.anthropic_client
-    agent.anthropic_client = FakeLLM()
-    agent.resolve_connection_id = lambda _s: _connection_id()
+    agent.modelo.anthropic_client = FakeLLM()
+    agent.sessao.resolve_connection_id = lambda _s: _connection_id()
     try:
         with env(CHAOS=None, TOOL_TIMEOUT_SECONDS="20"):
             await agent.run_agent(
@@ -670,7 +670,7 @@ async def scenario_checkpoint_native_persistence() -> Verdict:
         return Verdict("checkpoint_native_persistence", assertion, False,
                        f"exceção subiu: {type(exc).__name__}: {exc}", perf_counter() - start)
     finally:
-        agent.anthropic_client = original
+        agent.modelo.anthropic_client = original
         await poc()["agent_sessions"].delete_many({"session_id": conversation})
         agent_graph._CHECKPOINT_CLIENT.get_database(agent.DB_MAIN)["langgraph_checkpoints"].delete_many(
             {"thread_id": conversation})
@@ -827,10 +827,10 @@ async def scenario_mcp_supervisor_reconnects() -> Verdict:
 
     original = (main.stdio_client, main.ClientSession, main.warm_up_session,
                 main.MCP_PING_SECONDS, main.MCP_RETRY_SECONDS)
-    main.stdio_client = FlakyStdio
-    main.ClientSession = lambda read, write: FlakySession(read, write, attempts["n"] == 1)
-    main.warm_up_session = lambda _s: _zero()
-    main.MCP_PING_SECONDS, main.MCP_RETRY_SECONDS = 0.05, 0.05
+    main.mcp_pool.stdio_client = FlakyStdio
+    main.mcp_pool.ClientSession = lambda read, write: FlakySession(read, write, attempts["n"] == 1)
+    main.mcp_pool.warm_up_session = lambda _s: _zero()
+    main.mcp_pool.MCP_PING_SECONDS, main.mcp_pool.MCP_RETRY_SECONDS = 0.05, 0.05
     try:
         task = asyncio.create_task(main._mcp_supervisor(app, stop, 0))
         for _ in range(40):                        # ~2s de observação
@@ -841,8 +841,8 @@ async def scenario_mcp_supervisor_reconnects() -> Verdict:
         stop.set()
         await asyncio.wait_for(task, timeout=3)
     finally:
-        (main.stdio_client, main.ClientSession, main.warm_up_session,
-         main.MCP_PING_SECONDS, main.MCP_RETRY_SECONDS) = original
+        (main.mcp_pool.stdio_client, main.mcp_pool.ClientSession, main.mcp_pool.warm_up_session,
+         main.mcp_pool.MCP_PING_SECONDS, main.mcp_pool.MCP_RETRY_SECONDS) = original
 
     elapsed = perf_counter() - start
     went_down = any(s is None for s in states)
@@ -962,8 +962,8 @@ async def scenario_crash_mid_tool() -> Verdict:
     import agent
 
     original = agent.anthropic_client
-    agent.anthropic_client = FakeLLM()
-    agent.resolve_connection_id = lambda _s: _connection_id()
+    agent.modelo.anthropic_client = FakeLLM()
+    agent.sessao.resolve_connection_id = lambda _s: _connection_id()
     try:
         with env(CHAOS=None, TOOL_TIMEOUT_SECONDS="20"):
             resumed = await agent.run_agent(
@@ -973,7 +973,7 @@ async def scenario_crash_mid_tool() -> Verdict:
     except Exception as exc:  # noqa: BLE001 — retomar é parte da assertion
         resumed_ok, resumed = False, {"erro": f"{type(exc).__name__}: {exc}"}
     finally:
-        agent.anthropic_client = original
+        agent.modelo.anthropic_client = original
 
     client = MongoClient(os.environ["MONGODB_URI"], serverSelectionTimeoutMS=15_000)
     client[main_db]["agent_sessions"].delete_many({"session_id": conversation})

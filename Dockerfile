@@ -15,7 +15,7 @@ RUN apt-get update \
 
 WORKDIR /app
 
-# The agent spawns the MongoDB MCP Server with `npx` (backend/agent.py); the
+# The agent spawns the MongoDB MCP Server with `npx` (backend/agent/ferramentas.py); the
 # runtime needs Node >= 20.19 (glibc build, same Debian family as python-slim).
 COPY --from=node:22-bookworm-slim /usr/local/bin/node /usr/local/bin/node
 COPY --from=node:22-bookworm-slim /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/npm

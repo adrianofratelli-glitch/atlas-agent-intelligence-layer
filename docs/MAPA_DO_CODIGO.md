@@ -37,7 +37,15 @@ backend/                      API FastAPI + o agente (Python)
   policy_guardrails.py        Guardrail de entrada/saída: PII, termos banidos, denylist semântico, auditoria, fila de near-miss
   cache.py                    Cache semântico por área ($vectorSearch) + fallback exato
   cache_invalidation.py       Worker de change stream que apaga o cache de uma área quando a persona muda
-  memory.py                   Memória de longo prazo: extração de fatos, retrieval híbrido ($rankFusion), supersessão em transação
+  memory/                     Memória de longo prazo (pacote; leitura `memory.X` resolve no dono, troca no pacote é recusada)
+    nucleo.py                 constantes, normalização, `poc`/`DB_MAIN` (dono único) e cliente do extrator
+    injecao.py                marcadores de instrução e quarentena
+    orcamento.py              orçamento em R$ lido da mensagem, orçamento ativo, gate de extração
+    longo_prazo.py            fatos ativos e histórico
+    config_busca.py           config de retrieval no Atlas e cache de capacidade (`atlas_retrieval`)
+    fusao.py                  pernas vetorial e BM25, `$rankFusion`, RRF na aplicação, estado dos índices
+    relevantes.py             carga dos fatos relevantes e formatação para o prompt
+    extracao.py               extração e gravação com supersessão em transação
   memory_backends.py          Adaptadores Atlas x Mem0 (só para o benchmark de memória)
   graph.py                    Pipeline $graphLookup da cadeia de trocas de pedido
   turn_classifier.py          Decide se o turno é "pessoal" (usa memória/não entra no cache) via $vectorSearch em turn_probes
@@ -100,7 +108,7 @@ Todas as chamadas passam por `frontend/src/api.js` (objeto `api`, linha 79). A i
 | Aba 3: "Demo automática", pausar, continuar, encerrar | `Agent.jsx:312`, `321`, `329`, `336` | mesma `/api/agent/run/stream`, um turno por passo de `DEMO_PLAYLIST` | idem | idem | idem |
 | Aba 3: "Nova conversa" | `Agent.jsx:422` | nenhuma (novo `conversation_id` no navegador) | n/a | n/a | n/a |
 | Aba 3: Reset / Anterior / Próximo / play (replay do trace) | `Agent.jsx:412`, `449`, `508-522` | nenhuma | n/a | só reexibe o trace já recebido | nenhum |
-| Aba 3: inspetor, abas cache / curto prazo / memória / regras / eventos | `Agent.jsx:851` `MongoInspector` (`load` linha 857) | `GET /api/cache`, `/api/memory-short/{id}`, `/api/memory/{user}`, `/api/guardrails/rules`, `/api/guardrails/events` | `backend/main/rotas_admin.py:21`, `1102`, `1094`, `1139`, `1180` | `cache.recent` (`cache.py:238`), `memory.load_longterm` (`memory.py:279`), `guardrails.get_policy` (`policy_guardrails.py:112`), `guardrails.recent_events` (`policy_guardrails.py:602`) | `semantic_cache`, `agent_sessions` (`backend/main/rotas_admin.py:51`), `agent_memory`, `guardrail_denylist` (`backend/main/rotas_admin.py:88`), `guardrail_events` |
+| Aba 3: inspetor, abas cache / curto prazo / memória / regras / eventos | `Agent.jsx:851` `MongoInspector` (`load` linha 857) | `GET /api/cache`, `/api/memory-short/{id}`, `/api/memory/{user}`, `/api/guardrails/rules`, `/api/guardrails/events` | `backend/main/rotas_admin.py:21`, `1102`, `1094`, `1139`, `1180` | `cache.recent` (`cache.py:238`), `memory.load_longterm` (`backend/memory/longo_prazo.py:56`), `guardrails.get_policy` (`policy_guardrails.py:112`), `guardrails.recent_events` (`policy_guardrails.py:602`) | `semantic_cache`, `agent_sessions` (`backend/main/rotas_admin.py:51`), `agent_memory`, `guardrail_denylist` (`backend/main/rotas_admin.py:88`), `guardrail_events` |
 | Aba 3: "Limpar cache" | `Agent.jsx:877` | `DELETE /api/cache` | `backend/main/rotas_admin.py:30` `cache_clear` | `cache.clear` (`cache.py:250`) | `semantic_cache` `delete_many({})` |
 | Aba 3: "Esquecer cliente" | `Agent.jsx:878` | `DELETE /api/memory/{user_key}` | `backend/main/rotas_admin.py:67` `memory_clear` | direto no handler | `agent_memory` `delete_many({user_key})` (`backend/main/rotas_admin.py:72`) |
 | Fila de near-miss (sem botão na UI; só API) | `api.js` não expõe; uso por curl | `GET /api/guardrails/candidates`, `POST /api/guardrails/candidates/{id}/review` | `backend/main/rotas_admin.py:135`, `backend/main/rotas_admin.py:147` | `policy_guardrails.py::list_candidates` (542), `review_candidate` (564) | `guardrail_candidates` `find`/`update_one`; aprovado entra em `guardrail_denylist` `insert_one` (`policy_guardrails.py:591`) |
@@ -143,12 +151,12 @@ Correção ao briefing: lá, a seção 3.2 cita `backend/guardrails.py`. Esse ar
 | Auditoria do guardrail | `policy_guardrails.py::_log` (501, `insert_one` 505) e `recent_events` (602) | `insert_one`, `find` | `guardrail_events` |
 | Fila de near-miss | `policy_guardrails.py::_log_candidate` (518), `list_candidates` (542), `review_candidate` (564) | `insert_one`, `find`, `update_one`, promoção por `insert_one` | `guardrail_candidates`, `guardrail_denylist` |
 | Classificador de turno pessoal | `turn_classifier.py::classify` (96) | `$vectorSearch` em `turn_probes` | `ai_brain.turn_probes`; config em `ai_brain.turn_classifier_config` (89) |
-| Memória: retrieval híbrido (servidor) | `memory.py::rank_fusion_pipeline` (417), `_fused_server` (490) | `$rankFusion` com `$vectorSearch` (`_vector_leg` 365) + `$search` BM25 (`_bm25_leg` 374), `$rerank` opcional | `agent_memory` |
-| Memória: fusão no app (fallback) | `memory.py::_fused_app` (498), `_vector_candidates` (402), `_bm25_candidates` (410) | duas agregações e RRF em Python | `agent_memory` |
-| Memória: config de retrieval | `memory.py::_retrieval_config_doc` (356) | `find_one` | `ai_brain.memory_retrieval_config` |
-| Memória: ler fatos ativos/históricos | `memory.py::_active_docs` (268), `load_longterm` (278) | `find` por `user_key`, `active` | `agent_memory` |
-| Memória: orçamento do cliente | `memory.py::active_budget` (213) | `find_one` | `agent_memory` |
-| Memória: gravar com supersessão | `memory.py::extract_and_store` (726; duplicado 806, anterior 819, transação 874) | `find_one`, `insert_one` + `update_one $set active:false` dentro de `start_transaction` | `agent_memory` |
+| Memória: retrieval híbrido (servidor) | `backend/memory/fusao.py::rank_fusion_pipeline` (65), `_fused_server` (138) | `$rankFusion` com `$vectorSearch` (`_vector_leg` 13) + `$search` BM25 (`_bm25_leg` 22), `$rerank` opcional | `agent_memory` |
+| Memória: fusão no app (fallback) | `backend/memory/fusao.py::_fused_app` (145), `_vector_candidates` (49), `_bm25_candidates` (57) | duas agregações e RRF em Python | `agent_memory` |
+| Memória: config de retrieval | `backend/memory/config_busca.py::_retrieval_config_doc` (67) | `find_one` | `ai_brain.memory_retrieval_config` |
+| Memória: ler fatos ativos/históricos | `backend/memory/longo_prazo.py::_active_docs` (46), `load_longterm` (56) | `find` por `user_key`, `active` | `agent_memory` |
+| Memória: orçamento do cliente | `backend/memory/orcamento.py::active_budget` (75) | `find_one` | `agent_memory` |
+| Memória: gravar com supersessão | `backend/memory/extracao.py::extract_and_store` (56; duplicado 136, anterior 149, transação 203) | `find_one`, `insert_one` + `update_one $set active:false` dentro de `start_transaction` | `agent_memory` |
 | Memória curta (sessão) | `backend/agent/turno.py::_store_short_term` (18, `update_one` 29), `_load_recent_history` (93), `run_agent` (141) | `update_one` com `$push` + `$slice`, `find_one` | `agent_sessions` |
 | Checkpoint do turno | `agent_graph.py::_build_graph` (640) | `MongoDBSaver` (langgraph), TTL = sessão | `langgraph_checkpoints`, `langgraph_checkpoint_writes` |
 | Consultas do agente via MCP | `backend/agent/laco.py::_run_tool_loop` (19), chamada em 170 | `find`, `aggregate` (inclui `$vectorSearch` de catálogo e `$graphLookup`), `update-many` (só status permitido) | `support_orders`, `produtos_vector` (montadas pelo modelo e reescritas por `_read_denial`/`_write_denial`) |
@@ -172,8 +180,8 @@ Nota: `seed.py` define os índices `semantic_cache_vs`, `guardrail_denylist_vs`,
 
 | Módulo | Para que serve aqui | Import exato |
 |---|---|---|
-| `guardrails` | pontuação do denylist por cláusula, heurística de injeção determinística | `from guardrails import ascore_by_clause` (`policy_guardrails.py:142`), `ClauseBudgetExceeded, ScoreError` (154), `import guardrails as shared` (64; também `memory.py:129`) |
-| `atlas_retrieval` | `CapabilityCache` e a fusão híbrida da memória; `ChangeStreamWorker` do cache | `import atlas_retrieval as _ar` (`memory.py:321`, `cache_invalidation.py:38`) |
+| `guardrails` | pontuação do denylist por cláusula, heurística de injeção determinística | `from guardrails import ascore_by_clause` (`policy_guardrails.py:142`), `ClauseBudgetExceeded, ScoreError` (154), `import guardrails as shared` (64; também `backend/memory/injecao.py:35`) |
+| `atlas_retrieval` | `CapabilityCache` e a fusão híbrida da memória; `ChangeStreamWorker` do cache | `import atlas_retrieval as _ar` (`backend/memory/config_busca.py:33`, `cache_invalidation.py:38`) |
 | `tracing` | tracing distribuído com PII mascarada | `from tracing import init_tracing` (`observability.py:131`) |
 
 `_shared/grove_client.py` **não** é usado: o gateway de LLM é o `GatewayClient` próprio em `backend/gateway.py`.
@@ -184,7 +192,7 @@ Nota: `seed.py` define os índices `semantic_cache_vs`, `guardrail_denylist_vs`,
 
 **Chamadas externas (sem host/chave no código):**
 - LLM via gateway Grove: `backend/gateway.py` (cliente Anthropic com `Authorization: Bearer`, linhas ~237-258) e `backend/llm.py::call_model`/`call_with_fallback` (62, 90); o loop do agente usa `backend/agent/modelo.py::_create_with_retry` (61).
-- Embeddings Voyage: **não há chamada em Python**; os índices são `autoEmbed` (voyage-4), o Atlas gera os vetores (`seed.py:867`). O `$rerank` usa modelo Voyage no servidor (`memory.py::rank_fusion_pipeline`).
+- Embeddings Voyage: **não há chamada em Python**; os índices são `autoEmbed` (voyage-4), o Atlas gera os vetores (`seed.py:867`). O `$rerank` usa modelo Voyage no servidor (`backend/memory/fusao.py::rank_fusion_pipeline`).
 - Langfuse: `backend/langfuse_tracing.py` (fail-open).
 - Tavily: `backend/web_search.py::_tavily` (141).
 - MongoDB MCP Server: `backend/agent/ferramentas.py::mcp_server_params` (24).
@@ -198,7 +206,7 @@ Nota: `seed.py` define os índices `semantic_cache_vs`, `guardrail_denylist_vs`,
 - Persona/política por área -> `AREA_PROFILES` (`seed.py:472`) e `GUARDRAIL_POLICY` (`seed.py:555`), depois rodar o seed.
 - Frases proibidas do guardrail -> `GUARDRAIL_DENYLIST` em `backend/seed.py:619`.
 - Adicionar uma rota -> `backend/main/` (mesmo padrão de `@app.get`) e o método correspondente em `frontend/src/api.js`.
-- Mudar uma query de memória -> `backend/memory.py::rank_fusion_pipeline` (417) e `_vector_leg`/`_bm25_leg`.
+- Mudar uma query de memória -> `backend/memory/fusao.py::rank_fusion_pipeline` (65) e `_vector_leg`/`_bm25_leg`.
 - Mudar o threshold do cache -> documento `ai_brain.cache_config` (`seed.py:144`), rodar `backend/calibrate_thresholds.py` antes de decidir.
 - Regras de leitura/escrita do agente no MCP -> `_read_denial` / `_write_denial` em `backend/agent/negacoes.py` (78 / 20).
 - Trocar o modelo padrão -> aba 2 da UI, ou `ai_brain.model_config` (`seed.py:120`).

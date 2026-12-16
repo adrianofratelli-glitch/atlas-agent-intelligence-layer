@@ -103,8 +103,8 @@ class MemoryPoisoningTests(unittest.TestCase):
         class Coll:
             async def count_documents(self, *a, **k):
                 return len(docs)
-        with mock.patch.object(memory, "poc", lambda: {memory.MEMORY_COLLECTION: Coll()}), \
-             mock.patch.object(memory, "_active_docs", mock.AsyncMock(return_value=docs)):
+        with mock.patch.object(memory.nucleo, "poc", lambda: {memory.MEMORY_COLLECTION: Coll()}), \
+             mock.patch.object(memory.longo_prazo, "_active_docs", mock.AsyncMock(return_value=docs)):
             out = asyncio.run(memory.load_relevant("u", "como me chamo?"))
         self.assertEqual([f["fact"] for f in out["facts"]], ["Prefere ser chamado de Bruno"])
         self.assertEqual(out["quarantined"], 1)

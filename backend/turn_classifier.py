@@ -2,7 +2,7 @@
 
 Problema: uma pergunta que só faz sentido com a memória DESTE usuário ("como você
 me chama?", "qual é o meu limite?") nunca pode ser respondida pelo cache semântico
-compartilhado da área, nem gravada nele. O portão de frases de `memory.py` pega os
+compartilhado da área, nem gravada nele. O portão de frases de `memory` pega os
 casos óbvios sem custo; este classificador cobre o resto — paráfrases que nenhuma
 lista de frases antecipa.
 

@@ -31,8 +31,9 @@ def _rel(path: Path) -> str:
 
 
 def runtime_files() -> list[Path]:
-    """Módulos de runtime: a raiz do backend e os pacotes cortados (agent/, main/)."""
-    return sorted([*BACKEND.glob("*.py"), *BACKEND.glob("agent/*.py"), *BACKEND.glob("main/*.py")])
+    """Módulos de runtime: a raiz do backend e os pacotes cortados (agent/, main/, memory/)."""
+    return sorted([*BACKEND.glob("*.py"), *BACKEND.glob("agent/*.py"), *BACKEND.glob("main/*.py"),
+                   *BACKEND.glob("memory/*.py")])
 
 
 def _owner(tree):
@@ -87,7 +88,7 @@ class RenderedNamesTests(unittest.TestCase):
 
     def test_memory_prompt_and_inspector_use_the_real_database(self):
         import memory
-        with mock.patch.object(memory, "DB_MAIN", "POC_test"):
+        with mock.patch.object(memory.nucleo, "DB_MAIN", "POC_test"):
             text = memory.format_for_prompt({"user_key": "u", "facts": [{"fact": "Prefere e-mail."}],
                                              "mode": "all"})
         self.assertIn("recuperados de POC_test.agent_memory", text)

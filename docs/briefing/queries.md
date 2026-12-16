@@ -90,7 +90,7 @@ Por que existe: bloqueio por intenção, não por palavra-chave — a mesma perg
 
 Efeito colateral notável: score entre `threshold - 0.05` e `threshold` vira "near-miss", gravado em `POC.guardrail_candidates` (fila de revisão humana — ADR-004), sem bloquear o turno.
 
-### 3.3 Memória de longo prazo — retrieval vetorial — `backend/memory.py:135-153` (`_vector_candidates`)
+### 3.3 Memória de longo prazo — retrieval vetorial — `backend/memory/fusao.py:49-54` (`_vector_candidates`)
 
 ```python
 [
@@ -108,7 +108,7 @@ O que faz: dado o texto do turno atual, acha os 5 fatos mais relevantes deste us
 
 Por que existe: "a memória do agente é uma query" — carregar memória vira um `$vectorSearch` pré-filtrado pela pergunta do turno, em vez de despejar tudo no prompt e estourar tokens conforme a memória cresce.
 
-### 3.4 Memória de longo prazo — retrieval lexical (BM25) — `backend/memory.py:156-177` (`_bm25_candidates`)
+### 3.4 Memória de longo prazo — retrieval lexical (BM25) — `backend/memory/fusao.py:57-62` (`_bm25_candidates`)
 
 ```python
 [
@@ -130,9 +130,9 @@ Por que existe: "a memória do agente é uma query" — carregar memória vira u
 
 O que faz: metade lexical (BM25) do retrieval híbrido — mesmo isolamento (`user_key`+`active`) dentro do índice.
 
-### 3.5 Fusão híbrida — `backend/memory.py:180-199` (`_rrf_fuse`)
+### 3.5 Fusão híbrida — `backend/memory/fusao.py:90-108` (`_rrf_fuse`)
 
-Não é um pipeline Mongo, é pós-processamento em Python: Reciprocal Rank Fusion (`score = Σ 1/(k + posição)`, `k=60`) combinando os rankings vetorial e BM25 sem calibrar escalas de score entre os dois. Chamado por `load_relevant` (`memory.py:202`), que decide o `mode`: `all` (poucos fatos, sem busca), `hybrid` (RRF), `vector` (BM25 indisponível), `recent` (índice ausente — nunca quebra a demo).
+Não é um pipeline Mongo, é pós-processamento em Python: Reciprocal Rank Fusion (`score = Σ 1/(k + posição)`, `k=60`) combinando os rankings vetorial e BM25 sem calibrar escalas de score entre os dois. Chamado por `load_relevant` (`backend/memory/relevantes.py:14`), que decide o `mode`: `all` (poucos fatos, sem busca), `hybrid` (RRF), `vector` (BM25 indisponível), `recent` (índice ausente — nunca quebra a demo).
 
 ### 3.6 Catálogo de produtos (substituição) — `backend/agent/negacoes.py:133-185`
 
@@ -215,9 +215,9 @@ Pós-processamento: `graph.py:summarize_order_chain` (linha 50-71) transforma a 
 
 | Onde (arquivo:linha) | Collection | Filtro | O que faz / por que |
 |---|---|---|---|
-| `memory.py:101-108` (`_active_docs`) | `POC.agent_memory` | `{user_key, active: True}`, sort `created_at desc`, limit | Todos os fatos ativos de um usuário — usado pelo painel de inspeção e como fallback "mode: all/recent" |
-| `memory.py:124-130` | `POC.agent_memory` | `{user_key, active: False}`, sort `updated_at desc`, limit 20 | Histórico de fatos desativados (supersessão) — trilha auditável do que o agente "deixou de acreditar" |
-| `memory.py:343-347` (`extract_and_store`) | `POC.agent_memory` | `{_id: {$in: fact_ids}, user_key, active: True}` | Recarrega os documentos completos dos fatos candidatos a serem substituídos, antes da extração LLM decidir `replaces` |
+| `backend/memory/longo_prazo.py:46-53` (`_active_docs`) | `POC.agent_memory` | `{user_key, active: True}`, sort `created_at desc`, limit | Todos os fatos ativos de um usuário — usado pelo painel de inspeção e como fallback "mode: all/recent" |
+| `backend/memory/longo_prazo.py:71` (`load_longterm`) | `POC.agent_memory` | `{user_key, active: False}`, sort `updated_at desc`, limit 20 | Histórico de fatos desativados (supersessão) — trilha auditável do que o agente "deixou de acreditar" |
+| `backend/memory/extracao.py:76-78` (`extract_and_store`) | `POC.agent_memory` | `{_id: {$in: fact_ids}, user_key, active: True}` | Recarrega os documentos completos dos fatos candidatos a serem substituídos, antes da extração LLM decidir `replaces` |
 | `cache.py:194-196` (`recent`) | `POC.semantic_cache` | `{}`, sort `created_at desc`, limit | Painel "inspecionar cache" |
 | `policy_guardrails.py:542` (`list_candidates`) | `POC.guardrail_candidates` | `{status}` opcional `{area}`, sort `at desc` | Fila de near-miss para revisão humana |
 | `policy_guardrails.py:602` (`recent_events`) | `POC.guardrail_events` | `{area}` opcional, sort `at desc` | Audit log de guardrail (allow/block/mask) |

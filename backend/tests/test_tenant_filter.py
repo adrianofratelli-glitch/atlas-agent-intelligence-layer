@@ -34,8 +34,9 @@ def _rel(path: Path) -> str:
 
 
 def _runtime_files() -> list[Path]:
-    """Raiz do backend e os pacotes cortados (agent/, main/): a guarda não pode perder código."""
-    return sorted([*BACKEND.glob("*.py"), *BACKEND.glob("agent/*.py"), *BACKEND.glob("main/*.py")])
+    """Raiz do backend e os pacotes cortados (agent/, main/, memory/): a guarda não pode perder código."""
+    return sorted([*BACKEND.glob("*.py"), *BACKEND.glob("agent/*.py"), *BACKEND.glob("main/*.py"),
+                   *BACKEND.glob("memory/*.py")])
 
 
 class TenantFilterTests(unittest.TestCase):
@@ -121,10 +122,11 @@ class HybridTenantGuardTests(unittest.TestCase):
         self.assertEqual(offenders, [], "use os builders do atlas_retrieval (pov-shared)")
 
     def test_lexical_search_on_memory_only_in_guarded_leg(self):
-        hits = [n for n, line in enumerate(
-            (BACKEND / "memory.py").read_text(encoding="utf-8").splitlines(), 1)
-            if '"$search":' in line.split("#", 1)[0]]
+        hits = [f"{path.name}:{n}" for path in sorted((BACKEND / "memory").glob("*.py"))
+                for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1)
+                if '"$search":' in line.split("#", 1)[0]]
         self.assertEqual(len(hits), 1, "$search em agent_memory só via memory._bm25_leg")
+        self.assertTrue(hits[0].startswith("fusao.py:"), hits)
 
 
 if __name__ == "__main__":

@@ -1024,7 +1024,7 @@ async def _memory_live(name, assertion, *, target, scenario, expect_modes, reran
     if rerank:
         async def _cfg():
             return {"rerank": {"enabled": True, "model": "rerank-2.5-lite", "pool": 20}}
-        memory._retrieval_config_doc = _cfg
+        memory.config_busca._retrieval_config_doc = _cfg
     start = perf_counter()
     try:
         import search_readiness
@@ -1036,11 +1036,11 @@ async def _memory_live(name, assertion, *, target, scenario, expect_modes, reran
         if then_without_chaos:
             follow = await memory.load_relevant(_MEM_USER, _MEM_QUERY)
     except Exception as exc:  # noqa: BLE001 — a assertion é justamente não chegar aqui
-        memory._retrieval_config_doc = original
+        memory.config_busca._retrieval_config_doc = original
         return Verdict(name, assertion, False, f"exceção subiu: {type(exc).__name__}: {exc}",
                        perf_counter() - start)
     finally:
-        memory._retrieval_config_doc = original
+        memory.config_busca._retrieval_config_doc = original
     elapsed = perf_counter() - start
     ids = [ObjectId(f["_id"]) for f in out["facts"]]
     owners = await db.aggregate_list(db.poc()["agent_memory"], [

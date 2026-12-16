@@ -19,7 +19,7 @@ checkpointer (ver `scripts/chaos_suite.py`), não mais pelo campo
 
 Nenhuma lógica de política (guardrails, reescrita de tool, higiene de cache,
 orçamento, PII) foi tocada — os nós chamam as MESMAS funções de `agent.py`,
-`memory.py`, `cache.py`, `policy_guardrails.py`, apenas reorganizadas em
+`memory/`, `cache.py`, `policy_guardrails.py`, apenas reorganizadas em
 fases do grafo em vez de uma função linear.
 """
 

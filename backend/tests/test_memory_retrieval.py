@@ -91,10 +91,10 @@ class FakeAtlas:
         coll.count_documents = lambda *a, **k: self.count()
         fake_poc = mock.MagicMock()
         fake_poc.__getitem__.return_value = coll
-        return [mock.patch.object(memory, "aggregate_list", self.aggregate_list),
-                mock.patch.object(memory, "_active_docs", self.active_docs),
-                mock.patch.object(memory, "_retrieval_config_doc", self.config_doc),
-                mock.patch.object(memory, "poc", lambda: fake_poc)]
+        return [mock.patch.object(memory.fusao, "aggregate_list", self.aggregate_list),
+                mock.patch.object(memory.longo_prazo, "_active_docs", self.active_docs),
+                mock.patch.object(memory.config_busca, "_retrieval_config_doc", self.config_doc),
+                mock.patch.object(memory.nucleo, "poc", lambda: fake_poc)]
 
 
 def run(atlas, user="u", query="como prefiro ser contatado?", **kw):
@@ -305,8 +305,8 @@ class RetrievalWithoutSharedTests(unittest.TestCase):
 
     def test_local_rrf_path(self):
         atlas = FakeAtlas(vector=[fact(1), fact(2)], bm25=[fact(2)])
-        with mock.patch.object(memory, "_ar", None), \
-                mock.patch.object(memory, "_capabilities", None):
+        with mock.patch.object(memory.config_busca, "_ar", None), \
+                mock.patch.object(memory.config_busca, "_capabilities", None):
             out = run(atlas)
         self.assertEqual(out["mode"], "app_rrf")
         self.assertEqual(out["facts"][0]["_id"], "f002")

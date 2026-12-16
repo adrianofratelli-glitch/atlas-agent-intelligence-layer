@@ -16,7 +16,7 @@ Contrato conferido no `langgraph` 1.2.12 instalado (`langgraph.store.base.BaseSt
 medida**; a decisão abaixo é sobre o contrato, que vale para qualquer backend.
 
 ## Decisão
-Manter a memória longa própria (`memory.py`), porque ela entrega três garantias que o contrato
+Manter a memória longa própria (`backend/memory/`), porque ela entrega três garantias que o contrato
 do store não expressa:
 
 1. **Supersessão transacional.** Um fato que contradiz outro é INSERIDO e o antigo vira
@@ -41,7 +41,7 @@ fuzzy) com `scoreDetails` no inspector, config viva por documento e `$rerank` op
 ## Alternativas consideradas
 - **Store do LangGraph + wrappers** para transação, quarentena e guard. Sobra pouco do store:
   as três garantias ficariam no wrapper, com o store como camada de acesso.
-- **Store para memória "semântica genérica"** (preferências sem contradição) e `memory.py` só
+- **Store para memória "semântica genérica"** (preferências sem contradição) e `backend/memory/` só
   para fatos que se supersedem. Dois caminhos de escrita e dois de leitura para o mesmo prompt.
 
 ## Consequências

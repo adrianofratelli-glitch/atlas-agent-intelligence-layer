@@ -190,11 +190,11 @@ class MemoryLegTests(unittest.TestCase):
         coll.count_documents = lambda *a, **k: asyncio.sleep(0, result=20)
         fake_poc = mock.MagicMock()
         fake_poc.__getitem__.return_value = coll
-        with mock.patch.object(memory, "aggregate_list", agg), \
-             mock.patch.object(memory, "_active_docs", mock.AsyncMock(return_value=recent)), \
-             mock.patch.object(memory, "_retrieval_config_doc", mock.AsyncMock(return_value=None)), \
-             mock.patch.object(memory, "poc", lambda: fake_poc), \
-             mock.patch.object(memory, "_index_states", mock.AsyncMock(return_value=states)):
+        with mock.patch.object(memory.fusao, "aggregate_list", agg), \
+             mock.patch.object(memory.longo_prazo, "_active_docs", mock.AsyncMock(return_value=recent)), \
+             mock.patch.object(memory.config_busca, "_retrieval_config_doc", mock.AsyncMock(return_value=None)), \
+             mock.patch.object(memory.nucleo, "poc", lambda: fake_poc), \
+             mock.patch.object(memory.fusao, "_index_states", mock.AsyncMock(return_value=states)):
             out = run(memory.load_relevant("u", "como prefiro ser contatado?"))
         return out, calls
 

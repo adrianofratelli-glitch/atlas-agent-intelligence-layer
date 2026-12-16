@@ -90,9 +90,9 @@ def run_extract(existing, llm_facts, relevant=None):
     fake_db = {memory.MEMORY_COLLECTION: coll}
     rel = relevant if relevant is not None else {
         "facts": [{"_id": d["_id"]} for d in existing if d.get("active")]}
-    with patch.object(memory, "poc", lambda: fake_db), \
-         patch.object(memory, "client", _llm(llm_facts)), \
-         patch.object(memory, "get_client", side_effect=RuntimeError("sem transação")):
+    with patch.object(memory.nucleo, "poc", lambda: fake_db), \
+         patch.object(memory.nucleo, "client", _llm(llm_facts)), \
+         patch.object(memory.extracao, "get_client", side_effect=RuntimeError("sem transação")):
         out = asyncio.run(memory.extract_and_store("u", "msg", "sess", relevant=rel))
     return out, coll
 
@@ -159,8 +159,8 @@ class ExtractorTests(unittest.TestCase):
             content=[SimpleNamespace(type="text", text="não é json")],
             usage=SimpleNamespace(input_tokens=1, output_tokens=1))
         llm = SimpleNamespace(messages=SimpleNamespace(create=AsyncMock(return_value=bad)))
-        with patch.object(memory, "poc", lambda: {memory.MEMORY_COLLECTION: coll}), \
-             patch.object(memory, "client", llm):
+        with patch.object(memory.nucleo, "poc", lambda: {memory.MEMORY_COLLECTION: coll}), \
+             patch.object(memory.nucleo, "client", llm):
             out = asyncio.run(memory.extract_and_store("u", "m", "s", relevant={"facts": []}))
         self.assertEqual(out["new"], [])
 
@@ -197,7 +197,7 @@ class ExtractorTests(unittest.TestCase):
             _seed("limite", max_price_brl=800.0),
             _seed("sem limite"),
         ])
-        with patch.object(memory, "poc", lambda: {memory.MEMORY_COLLECTION: coll}):
+        with patch.object(memory.nucleo, "poc", lambda: {memory.MEMORY_COLLECTION: coll}):
             self.assertEqual(asyncio.run(memory.active_budget("u")), 800.0)
             self.assertIsNone(asyncio.run(memory.active_budget("outro")))
 

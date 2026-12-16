@@ -3,7 +3,7 @@
 O PoV usa a NATIVA por padrão — a pergunta que o benchmark responde é se vale a
 pena trocar por um framework de memória, não qual está "ligado".
 
-* `AtlasMemory` — a implementação desta PoV (`backend/memory.py`): fatos em
+* `AtlasMemory` — a implementação desta PoV (`backend/memory/`): fatos em
   `POC.agent_memory`, recuperação híbrida ($vectorSearch pré-filtrado por
   `user_key`+`active` + BM25 fundidos com RRF), supersessão e deduplicação. Tudo
   documento no MESMO cluster que os dados de negócio.

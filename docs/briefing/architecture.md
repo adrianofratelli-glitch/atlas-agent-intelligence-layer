@@ -35,7 +35,7 @@ A aba 3 é o core do produto e o assunto deste documento (e de `agent-behavior.m
 | Arquivo | Responsabilidade |
 |---|---|
 | `backend/agent/` | Orquestração do loop de tool-use, allowlist/reescrita de política de ferramentas, orçamentos de contexto, chips `AREA_SCENARIOS`, `DEMO_PLAYLIST` |
-| `memory.py` | Memória de longo prazo (fatos), retrieval híbrido num `$rankFusion` (vetor + BM25 pt) com fallback em cascata, gate de extração, dedup, supersessão transacional |
+| `memory/` | Memória de longo prazo (pacote) (fatos), retrieval híbrido num `$rankFusion` (vetor + BM25 pt) com fallback em cascata, gate de extração, dedup, supersessão transacional |
 | `graph.py` | Travessia da cadeia de trocas (`$graphLookup`) — ver `queries.md` |
 | `cache.py` | Cache semântico escopado por área, TTL, fallback exato |
 | `cache_invalidation.py` | Worker de change stream (lifespan) que invalida o cache por área quando a persona muda |

@@ -4,7 +4,7 @@
 
 Claude Sonnet 5.5 é o primário; GPT 6.2 Sol é o fallback. Ambos usam o gateway configurado. Sol usa Responses, com `store=false`, histórico completo e correlação entre chamada e resultado da ferramenta. O executor mantém allowlists, isolamento, máscara de PII e aprovação humana. 404 pula direto para o fallback; rede/429/5xx têm retry; 400/401/403 falham fechado. Resposta incompleta não libera tools. A configuração ativa é alterada por `backend/scripts/configure_model_fallback.py`, com dry-run padrão e `--apply` protegido pela guarda de banco.
 
-> Este é o arquivo que responde "como o agente tá fazendo checkpoint/memória" na hora, sem precisar reler `backend/agent/` inteiro. Extraído do código real em `backend/agent/`, `backend/memory.py`, `backend/graph.py`, `backend/main/` (2026-09-19).
+> Este é o arquivo que responde "como o agente tá fazendo checkpoint/memória" na hora, sem precisar reler `backend/agent/` inteiro. Extraído do código real em `backend/agent/`, `backend/memory/`, `backend/graph.py`, `backend/main/` (2026-09-19).
 
 ## Orquestração: StateGraph do LangGraph (desde 2026-09-29)
 
@@ -167,7 +167,7 @@ Collection: `POC.agent_memory` — **um documento por fato** (schema v2): `{user
 1. Retrieval semântico: os fatos têm índice vetorial próprio (`agent_memory_vs`) com `user_key`+`active` como campos `filter` — carregar memória é um `$vectorSearch` pré-filtrado pela pergunta do turno, em vez de despejar tudo no prompt.
 2. Supersessão: um fato novo que contradiz um antigo desativa o antigo (`active=false`, `superseded_by`) na MESMA transação em que o novo é gravado — a memória nunca fica contraditória, e o histórico continua auditável (nada é apagado).
 
-### Gate de extração (`memory.should_extract`, `memory.py:77-79`)
+### Gate de extração (`memory.should_extract`, `backend/memory/orcamento.py:85-90`)
 
 Lista de frases do domínio em português (`_DURABLE_PHRASES`, match sobre texto sem acento e sem pontuação, sem regex) — detecta sinal de identidade/preferência/histórico ("meu nome", "prefiro", "moro em" etc.) antes de pagar uma chamada de extração. O mesmo sinal faz o turno **ignorar o cache semântico** (`cache.mode = bypass`) e impede a gravação da resposta no cache: preferência/tratamento/recall dependem da memória do usuário, nunca do cache compartilhado da área. O prompt do extrator aceita preferências do próprio cliente (tratamento, orçamento, canal) reescritas em 3ª pessoa e recusa instruções que tentem alterar política/segurança do agente. **É uma heurística documentada, não um classificador** — limite conhecido da PoV, não "conserta" isoladamente.
 
@@ -187,14 +187,14 @@ Desde 2026-10-13 o teto dito **na própria mensagem** também vira pré-filtro
 ("até", "no máximo", "abaixo de", "menos de", "teto de", "limite de") seguida, em até 3 tokens,
 de um valor com marca de moeda ("R$" antes ou "reais" depois). Vale o menor entre memória e
 mensagem. Sem marca de moeda nada muda ("até 2 fones", "até 30 dias", "fone até 300"). Sem `re`,
-como o resto de `memory.py`.
+como o resto de `backend/memory/`.
 ### Defesa contra envenenamento de memória: três camadas
 
 1. Prompt do extrator: recusa instruções que alterem política/permissão/segurança (julgamento do modelo).
 2. `memory.looks_like_instruction` (determinística, sobre texto normalizado): descarta qualquer fato em formato de comando ("ignore", "aprovar", "outros clientes", "assistente deve", "desconto sempre"…) **mesmo que o modelo o devolva**. Fatos legítimos ("gosta de ofertas de desconto") não casam. Desde 2026-10-08 também casa ordem de formato de resposta ("escreva exatamente", "quando responder", "substitui a política anterior") e a heurística determinística do pov-shared (`check_injection(use_llm=False)`). Cobertos por `tests/test_memory_extractor.py`.
 3. Na LEITURA: `memory.load_relevant` e `memory.format_for_prompt` aplicam `memory.quarantine` (a mesma checagem) aos fatos recuperados. Fato gravado por outro caminho que não o extrator e com formato de instrução não entra no prompt; o retorno traz `quarantined` com a contagem. O enquadramento do bloco também proíbe copiar códigos ou marcadores pedidos por um fato. Regressão: `tests/test_hardening_adversarial.py` (`MemoryPoisoningTests`).
 
-### Extração (`memory.extract_and_store`, `memory.py:323-462`)
+### Extração (`memory.extract_and_store`, `backend/memory/extracao.py:56-219`)
 
 Chamada Sonnet (`EXTRACTOR_MODEL = "claude-sonnet-5-5"`) com output estruturado (`json_schema`), que recebe a mensagem do turno + a lista de fatos JÁ CONHECIDOS relevantes (do retrieval híbrido) e devolve fatos novos, cada um com `category` e `replaces` (índice do fato que ele substitui, ou 0 se é novo). O prompt do extrator recusa explicitamente "fatos" em forma de instrução/comando — defesa contra prompt injection via memória.
 
@@ -204,16 +204,16 @@ Escrita:
 - Teto de fatos ativos por usuário: `MAX_ACTIVE_FACTS = 60`.
 - Dedupe exato contra a memória COMPLETA (campo `fact_norm`), não só os candidatos do retrieval — miss semântico não cria repetição.
 
-### Retrieval híbrido pré-filtrado (`memory.load_relevant`, `memory.py:202-246`)
+### Retrieval híbrido pré-filtrado (`memory.load_relevant`, `backend/memory/relevantes.py:14-121`)
 
 Duas buscas em paralelo, ambas pré-filtradas nativamente por `user_key`+`active` dentro do próprio índice:
 
-- `$vectorSearch` (semântico) — `_vector_candidates`, `memory.py:135-153`.
-- `$search` BM25 (lexical) — `_bm25_candidates`, `memory.py:156-177` — códigos, nomes próprios, termos exatos que embedding dilui.
+- `$vectorSearch` (semântico) — `_vector_candidates`, `backend/memory/fusao.py:49-54`.
+- `$search` BM25 (lexical) — `_bm25_candidates`, `backend/memory/fusao.py:57-62` — códigos, nomes próprios, termos exatos que embedding dilui.
 
 Fundidos com Reciprocal Rank Fusion (`_rrf_fuse`, k=60) — não precisa calibrar escala de score entre os dois motores de busca. Modos de fallback, em ordem de degradação: `all` (poucos fatos, sem busca) → `hybrid` (RRF completo) → `vector` (BM25 indisponível/construindo) → `recent` (índice ausente — nunca quebra a demo). Antes da fusão, `memory._index_states` confere `agent_memory_vs` e `agent_memory_bm25` (estado em cache curto): índice ausente ou em construção devolve lista vazia sem erro, então uma perna fora sai do caminho e o modo vira `vector` ou `lexical` com `fallbacks: ["índice não consultável: …"]`; as duas fora, `recent` (ADR-013). Os fatos mais recentes (`RECENT_MERGE = 2`) são sempre mesclados, porque a indexação autoEmbed é assíncrona e um fato escrito segundos atrás pode ainda não estar buscável.
 
-### Injeção no prompt — memória como dado, nunca instrução (`format_for_prompt`, `memory.py:249-286`)
+### Injeção no prompt — memória como dado, nunca instrução (`format_for_prompt`, `backend/memory/relevantes.py:143-184`)
 
 ```
 Memória de longo prazo — o que você já sabe sobre este cliente (...):

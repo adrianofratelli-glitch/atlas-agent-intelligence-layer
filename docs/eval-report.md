@@ -227,7 +227,7 @@ Script: `backend/scripts/memory_benchmark.py`; relatórios em `eval/reports/memo
 Mesmos 8 fatos, gravados numa "sessão" e consultados em outra com perguntas que **não** repetem as
 palavras do fato. Banco de teste isolado nos dois casos.
 
-| | Atlas nativo (`memory.py`) | Mem0 2.1.0 + vector store MongoDB |
+| | Atlas nativo (`backend/memory/`) | Mem0 2.1.0 + vector store MongoDB |
 |---|---|---|
 | Recall@3 | **0,875** (7/8) | **1,000** (8/8) |
 | Escrita p50 / p95 | 257,8 ms / 2941,3 ms | 399,0 ms / 904,6 ms |

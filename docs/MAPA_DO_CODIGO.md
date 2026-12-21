@@ -74,7 +74,8 @@ frontend/                     React 18 + Vite + LeafyGreen (JS puro)
   src/api.js                  Todas as chamadas HTTP (objeto `api`), token, stream SSE
   src/tabs/FlexibleSchema.jsx Aba 1: schema flexível
   src/tabs/ModelSwap.jsx      Aba 2: troca de modelo e custo
-  src/tabs/Agent.jsx          Aba 3: agente (a maior tela), inspetor MongoDB, demo automática
+  src/tabs/Agent.jsx          Aba 3: agente; só monta as seções de src/tabs/agent/
+  src/tabs/agent/             useSessaoAgente.js (estado, turno, demo automática, replay), uma seção por arquivo, inspetor MongoDB
   src/components/             JsonViewer, QueryDetails, ReplacementChain (cadeia de trocas), MemoryWhy, RichText, ExecutionSummary
   tests/*.test.mjs            Testes de JS puro (stream, deadline, memória, rich text)
   vite.config.js              Porta 5183 e proxy /api -> backend (BACKEND_PORT, padrão 8010)
@@ -102,17 +103,17 @@ Todas as chamadas passam por `frontend/src/api.js` (objeto `api`, linha 79). A i
 | Aba 2: escolher modelo | `ModelSwap.jsx:72` `pick` | `POST /api/model-config/primary` | `backend/main/rotas_modelos.py:98` `set_primary_model` | troca o modelo primário | `ai_brain.model_config` `update_one` (`backend/main/rotas_modelos.py:108`) + auditoria `admin_audit` (`backend/main/limites.py:50`) |
 | Aba 2: lista de modelos | `ModelSwap.jsx:69` | `GET /api/models` | `backend/main/rotas_modelos.py:91` `available_models` | `gateway.model_catalog()` | nenhum |
 | Aba 2: "Perguntar" | `ModelSwap.jsx:87` `ask` | `POST /api/chat/quick` | `backend/main/rotas_chat.py:75` `quick_chat` | guardrail -> `cache.lookup` -> `llm.call_with_fallback` -> `cache.store` | ver `cache.py::lookup`, `llm.py::get_active_config`, `cache.py::store` (seção 3) |
-| Aba 3: escolher usuário | `Agent.jsx:435` `switchUser` | `POST /api/auth/token`, `GET /api/agent/scenarios` | `backend/main/rotas_agente.py:33` `auth_token`, `backend/main/rotas_agente.py:59` `agent_scenarios` | `auth.issue_token`; chips por área em `backend/agent/cenarios.py:8` `AREA_SCENARIOS` | `profiles.py::get_user` (`app_users`) |
-| Aba 3: lista de usuários / ferramentas / roteiro | `Agent.jsx:179-181` | `GET /api/users`, `/api/agent/tools`, `/api/agent/playlist` | `backend/main/rotas_agente.py:51`, `backend/main/rotas_agente.py:84`, `backend/main/rotas_agente.py:78` | `profiles.list_users`, `agent.list_agent_tools` (`backend/agent/ferramentas.py:25`), `DEMO_PLAYLIST` (`backend/agent/cenarios.py:238`) | `app_users`, `area_profiles`, `tool_registry` |
-| Aba 3: chip de pergunta, caixa de texto + enviar, "Consolidar" | `Agent.jsx:727` / `Agent.jsx:405` `send` -> `Agent.jsx:345` `runScenario` | `POST /api/agent/run/stream` (SSE; `api.js:agentRunStream`) | `backend/main/rotas_agente.py:205` `agent_run_stream` -> `run_agent_resilient` (`backend/main/mcp_pool.py:123`) | `backend/agent/turno.py:141` `run_agent` -> `agent_graph.py:686` `run_turn` (detalhe abaixo) | vários, ver abaixo |
-| Aba 3: "Demo automática", pausar, continuar, encerrar | `Agent.jsx:312`, `321`, `329`, `336` | mesma `/api/agent/run/stream`, um turno por passo de `DEMO_PLAYLIST` | idem | idem | idem |
-| Aba 3: "Nova conversa" | `Agent.jsx:422` | nenhuma (novo `conversation_id` no navegador) | n/a | n/a | n/a |
-| Aba 3: Reset / Anterior / Próximo / play (replay do trace) | `Agent.jsx:412`, `449`, `508-522` | nenhuma | n/a | só reexibe o trace já recebido | nenhum |
-| Aba 3: inspetor, abas cache / curto prazo / memória / regras / eventos | `Agent.jsx:851` `MongoInspector` (`load` linha 857) | `GET /api/cache`, `/api/memory-short/{id}`, `/api/memory/{user}`, `/api/guardrails/rules`, `/api/guardrails/events` | `backend/main/rotas_admin.py:21`, `1102`, `1094`, `1139`, `1180` | `cache.recent` (`cache.py:238`), `memory.load_longterm` (`backend/memory/longo_prazo.py:56`), `guardrails.get_policy` (`policy_guardrails.py:112`), `guardrails.recent_events` (`policy_guardrails.py:602`) | `semantic_cache`, `agent_sessions` (`backend/main/rotas_admin.py:51`), `agent_memory`, `guardrail_denylist` (`backend/main/rotas_admin.py:88`), `guardrail_events` |
-| Aba 3: "Limpar cache" | `Agent.jsx:877` | `DELETE /api/cache` | `backend/main/rotas_admin.py:30` `cache_clear` | `cache.clear` (`cache.py:250`) | `semantic_cache` `delete_many({})` |
-| Aba 3: "Esquecer cliente" | `Agent.jsx:878` | `DELETE /api/memory/{user_key}` | `backend/main/rotas_admin.py:67` `memory_clear` | direto no handler | `agent_memory` `delete_many({user_key})` (`backend/main/rotas_admin.py:72`) |
+| Aba 3: escolher usuário | `agent/useSessaoAgente.js:306` `switchUser` | `POST /api/auth/token`, `GET /api/agent/scenarios` | `backend/main/rotas_agente.py:33` `auth_token`, `backend/main/rotas_agente.py:59` `agent_scenarios` | `auth.issue_token`; chips por área em `backend/agent/cenarios.py:8` `AREA_SCENARIOS` | `profiles.py::get_user` (`app_users`) |
+| Aba 3: lista de usuários / ferramentas / roteiro | `agent/useSessaoAgente.js:50-52` | `GET /api/users`, `/api/agent/tools`, `/api/agent/playlist` | `backend/main/rotas_agente.py:51`, `backend/main/rotas_agente.py:84`, `backend/main/rotas_agente.py:78` | `profiles.list_users`, `agent.list_agent_tools` (`backend/agent/ferramentas.py:25`), `DEMO_PLAYLIST` (`backend/agent/cenarios.py:238`) | `app_users`, `area_profiles`, `tool_registry` |
+| Aba 3: chip de pergunta, caixa de texto + enviar, "Consolidar" | `agent/ColunaChat.jsx:42` / `agent/useSessaoAgente.js:276` `send` -> `agent/useSessaoAgente.js:216` `runScenario` | `POST /api/agent/run/stream` (SSE; `api.js:agentRunStream`) | `backend/main/rotas_agente.py:205` `agent_run_stream` -> `run_agent_resilient` (`backend/main/mcp_pool.py:123`) | `backend/agent/turno.py:141` `run_agent` -> `agent_graph.py:686` `run_turn` (detalhe abaixo) | vários, ver abaixo |
+| Aba 3: "Demo automática", pausar, continuar, encerrar | `agent/useSessaoAgente.js:183`, `192`, `200`, `207` | mesma `/api/agent/run/stream`, um turno por passo de `DEMO_PLAYLIST` | idem | idem | idem |
+| Aba 3: "Nova conversa" | `agent/useSessaoAgente.js:293` | nenhuma (novo `conversation_id` no navegador) | n/a | n/a | n/a |
+| Aba 3: Reset / Anterior / Próximo / play (replay do trace) | `agent/useSessaoAgente.js:283`, `:320`, `agent/Cabecalho.jsx:27-41` | nenhuma | n/a | só reexibe o trace já recebido | nenhum |
+| Aba 3: inspetor, abas cache / curto prazo / memória / regras / eventos | `agent/MongoInspector.jsx:14` `MongoInspector` (`load` linha 20) | `GET /api/cache`, `/api/memory-short/{id}`, `/api/memory/{user}`, `/api/guardrails/rules`, `/api/guardrails/events` | `backend/main/rotas_admin.py:21`, `1102`, `1094`, `1139`, `1180` | `cache.recent` (`cache.py:238`), `memory.load_longterm` (`backend/memory/longo_prazo.py:56`), `guardrails.get_policy` (`policy_guardrails.py:112`), `guardrails.recent_events` (`policy_guardrails.py:602`) | `semantic_cache`, `agent_sessions` (`backend/main/rotas_admin.py:51`), `agent_memory`, `guardrail_denylist` (`backend/main/rotas_admin.py:88`), `guardrail_events` |
+| Aba 3: "Limpar cache" | `agent/MongoInspector.jsx:40` | `DELETE /api/cache` | `backend/main/rotas_admin.py:30` `cache_clear` | `cache.clear` (`cache.py:250`) | `semantic_cache` `delete_many({})` |
+| Aba 3: "Esquecer cliente" | `agent/MongoInspector.jsx:41` | `DELETE /api/memory/{user_key}` | `backend/main/rotas_admin.py:67` `memory_clear` | direto no handler | `agent_memory` `delete_many({user_key})` (`backend/main/rotas_admin.py:72`) |
 | Fila de near-miss (sem botão na UI; só API) | `api.js` não expõe; uso por curl | `GET /api/guardrails/candidates`, `POST /api/guardrails/candidates/{id}/review` | `backend/main/rotas_admin.py:135`, `backend/main/rotas_admin.py:147` | `policy_guardrails.py::list_candidates` (542), `review_candidate` (564) | `guardrail_candidates` `find`/`update_one`; aprovado entra em `guardrail_denylist` `insert_one` (`policy_guardrails.py:591`) |
-| Métricas (contador de tokens economizados) | `Agent.jsx:194`, `ModelSwap.jsx:49` | `GET /api/metrics` | `backend/main/limites.py:127` | `observability` | nenhum |
+| Métricas (contador de tokens economizados) | `agent/useSessaoAgente.js:65`, `ModelSwap.jsx:49` | `GET /api/metrics` | `backend/main/limites.py:127` | `observability` | nenhum |
 
 ### O que roda dentro de um turno do agente (aba 3)
 
@@ -199,7 +200,7 @@ Nota: `seed.py` define os índices `semantic_cache_vs`, `guardrail_denylist_vs`,
 
 ## 5. "Quero mexer em..." (atalhos)
 
-- Texto/visual de uma aba -> `frontend/src/tabs/FlexibleSchema.jsx`, `ModelSwap.jsx` ou `Agent.jsx`.
+- Texto/visual de uma aba -> `frontend/src/tabs/FlexibleSchema.jsx`, `ModelSwap.jsx` ou a seção em `frontend/src/tabs/agent/`.
 - Perguntas sugeridas (chips) -> `AREA_SCENARIOS` em `backend/agent/cenarios.py:8`.
 - Roteiro da demo automática -> `DEMO_PLAYLIST` em `backend/agent/cenarios.py:238`.
 - Prompt do agente (instruções de sistema) -> `_SYSTEM_TEMPLATE` em `backend/agent/prompt_sistema.py` (renderizado por `_render_system`, 99, em `SYSTEM`, 110). Os `prompt_templates` do Mongo (`seed.py:33`) alimentam a aba 1 e o chat da aba 2.

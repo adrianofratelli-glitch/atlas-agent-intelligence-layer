@@ -106,7 +106,8 @@ class _Pacote(types.ModuleType):
         modulo = _DONO.get(nome) or (_IMPORTADOS.get(nome) or (None,))[0]
         if modulo is None:
             raise AttributeError(f"module {__name__!r} has no attribute {nome!r}")
-        return getattr(sys.modules[f"{__name__}.{modulo}"], nome)
+        # the package's own submodule, not sys.modules: a re-import elsewhere must not cross the wires
+        return getattr(self.__dict__[modulo], nome)
 
     def __setattr__(self, nome, valor):
         if nome in _DONO:

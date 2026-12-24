@@ -140,10 +140,6 @@ def init_tracing_once() -> str:
     return _trace_sink
 
 
-def trace_sink() -> str:
-    return _trace_sink
-
-
 def active() -> bool:
     return _tracer is not None
 

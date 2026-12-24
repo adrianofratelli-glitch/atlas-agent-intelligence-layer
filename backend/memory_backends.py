@@ -141,10 +141,3 @@ class Mem0Memory:
         result = await asyncio.to_thread(self.memory.get_all, filters={"user_id": user_key})
         return [{"fact": row.get("memory", "")}
                 for row in (result or {}).get("results") or []]
-
-
-async def timed(coro) -> tuple[object, float]:
-    """(resultado, milissegundos) — o benchmark mede latência de verdade, não estima."""
-    started = time.perf_counter()
-    result = await coro
-    return result, (time.perf_counter() - started) * 1000

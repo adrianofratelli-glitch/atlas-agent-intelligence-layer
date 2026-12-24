@@ -109,11 +109,6 @@ def _decode_claims(request: Request) -> dict:
         return {}
 
 
-def resolve_tier(request: Request, fallback: str = "standard") -> str:
-    """Claim `tier` do Bearer token, sem round-trip ao banco."""
-    return _decode_claims(request).get("tier") or fallback
-
-
 def resolve_rate_limit_multiplier(request: Request, fallback: float = 1.0) -> float:
     """Claim `rate_limit_multiplier` do Bearer token — diferencia o limite por
     tier direto do token assinado, sem nova query por request."""

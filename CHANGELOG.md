@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Remove código sem uso: quatro funções auxiliares. Sem mudança de comportamento.
 - Refactor (UI): `frontend/src/tabs/Agent.jsx` (1,031 lines) now only assembles the sections in `frontend/src/tabs/agent/`: the state, turn, automatic demo and replay live in the `useSessaoAgente.js` hook, one file per section. Same DOM and same API calls as before, compared step by step on both builds with a recorded live session.
 - Refactor: the package `__init__` files from the earlier splits resolve names through the package's own submodules (`self.__dict__`) instead of `sys.modules`, so a re-import elsewhere (as tests do) cannot mix the state of two copies. No behaviour change.
 - Refactor: `backend/memory.py` (918 lines) is now the package `backend/memory/` with eight submodules (`nucleo`, `injecao`, `orcamento`, `longo_prazo`, `config_busca`, `fusao`, `relevantes`, `extracao`), the largest at 219 lines. `import memory` and `memory.X` reads work as before; assigning on the package raises and names the owner. The database handle `poc` and `DB_MAIN` now have one owner (`memory.nucleo`) instead of five `from db import` copies, so a test swaps them once. The logger keeps the name `memory`. The scan guards (`test_db_names`, `test_tenant_filter`) now cover `memory/*.py`, and the `$search`-only-in-`_bm25_leg` check reads the package. Checked: unittest 313 (14 skipped), the live chaos suite on `POC_test`/`ai_brain_test` (33 of 34; the failing `cs_history_lost` fails the same way on the old code and is unrelated), the E2E demo flow.

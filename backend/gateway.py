@@ -112,10 +112,6 @@ async def openai_request(body):
         return normalize_response(response.json())
 
 
-def openai_models():
-    return json.loads(os.getenv('GROVE_OPENAI_MODELS', '["gpt-4o-mini","gpt-4.1","gpt-5.1","gpt-5.5","gpt-5.6-luna"]'))
-
-
 # GPT Sol uses Responses, validated with tools in 2026-12. Older OpenAI-compatible
 # models retain Chat Completions; Claude uses Messages. Prices remain explicit.
 CATALOG = ['claude-sonnet-5-5', 'gpt-6.2-sol', 'claude-opus-4-5',

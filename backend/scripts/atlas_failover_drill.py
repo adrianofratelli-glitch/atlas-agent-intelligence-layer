@@ -7,7 +7,7 @@ vez de afirmado.
 
 ⚠️  LEIA ANTES DE RODAR — `POST /clusters/{name}/restartPrimaries` (test failover)
     é operação de CLUSTER INTEIRO, não de banco. Este cluster hospeda outras PoVs
-    (`multi_agent_poc`, `finscope`, `tjgo_pdtic`, `pix`…): todas perdem o primário
+    (`multi_agent_poc`, `tjgo_pdtic`, `pix`…): todas perdem o primário
     por alguns segundos junto. NÃO rode durante apresentação de ninguém, nem em
     janela compartilhada sem avisar.
 
